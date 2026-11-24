@@ -42,7 +42,8 @@ public final class Revisor {
         if (empresa == null || !empresa.estaCompleta()) {
             return error(fila, null, "Completa los datos de tu empresa");
         }
-        if (fila.numero().isEmpty()) {
+        // En la hoja, una fila que no se factura lleva guiones en vez de número («-------»).
+        if (fila.numero().isEmpty() || fila.numero().matches("[-–—_.]+")) {
             return error(fila, null, "Falta el número de factura");
         }
         if (!Reglas.numeroValido(fila.numero())) {
@@ -68,7 +69,10 @@ public final class Revisor {
                 .filter(cliente -> Reglas.coincideNombre(fila.cliente(), cliente))
                 .toList();
         if (encontrados.isEmpty()) {
-            return error(fila, null, "Cliente no encontrado");
+            String parecido = Reglas.clienteParecido(fila.cliente(), clientes);
+            return error(fila, null, parecido == null
+                    ? Revision.CLIENTE_NO_ENCONTRADO
+                    : Revision.CLIENTE_NO_ENCONTRADO + ": ¿es «" + parecido + "»?");
         }
         if (encontrados.size() > 1) {
             return error(fila, null, "Hay " + encontrados.size() + " clientes con ese nombre");

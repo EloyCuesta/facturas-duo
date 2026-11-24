@@ -155,6 +155,20 @@ class FacturacionTest extends BaseDePrueba {
     }
 
     @Test
+    void laDescripcionDeLaHojaLlegaAlPdfYSeConservaAlRegenerar() throws Exception {
+        FilaFactura trimestral = new FilaFactura(5, "275", "El salon vintage", new java.math.BigDecimal("63.09"),
+                new java.math.BigDecimal("13.25"), new java.math.BigDecimal("76.34"), "", "abril mayo junio");
+        facturacion.generar(List.of(trimestral), FEBRERO, FormaPago.METALICO, carpeta, false, null);
+        FacturaGuardada guardada = facturas.buscar("", "275", "").get(0);
+        assertEquals("Limpieza de cristales (abril mayo junio)", guardada.concepto());
+        assertTrue(texto(guardada.pdf()).contains("Limpieza de cristales (abril mayo junio)"));
+
+        FacturaGuardada regenerada = facturacion.regenerar(guardada, FormaPago.METALICO, carpeta);
+        assertEquals("Limpieza de cristales (abril mayo junio)", regenerada.concepto());
+        assertTrue(texto(regenerada.pdf()).contains("(abril mayo junio)"));
+    }
+
+    @Test
     void noSePuedeRegenerarSiElClienteSeBorro() throws Exception {
         facturacion.generar(List.of(fila("269", "El salon vintage", "21.03", "4.42", "25.45")),
                 FEBRERO, FormaPago.METALICO, carpeta, false, null);

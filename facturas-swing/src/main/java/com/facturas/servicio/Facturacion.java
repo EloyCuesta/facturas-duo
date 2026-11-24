@@ -113,7 +113,7 @@ public final class Facturacion {
     /**
      * Vuelve a hacer el PDF de una factura del historial con los datos actuales
      * del cliente y de la empresa (por ejemplo, tras corregir una dirección).
-     * Conserva el número, la fecha y los importes.
+     * Conserva el número, la fecha, el concepto y los importes.
      *
      * @param carpetaSiNoExiste dónde dejarlo si la carpeta original ya no existe
      */
@@ -127,8 +127,9 @@ public final class Facturacion {
         Empresa empresa = empresas.obtener()
                 .orElseThrow(() -> new IllegalStateException("Faltan los datos de tu empresa."));
 
-        DatosFactura datos = new DatosFactura(factura.numero(), factura.fecha(), cliente, factura.base(),
-                factura.iva(), factura.total(), formaPago);
+        // El concepto es el que se facturó (puede venir de la hoja: comunidad, trimestre...).
+        DatosFactura datos = new DatosFactura(factura.numero(), factura.fecha(), cliente, factura.concepto(),
+                factura.base(), factura.iva(), factura.total(), formaPago);
         Path destino = Files.isDirectory(factura.pdf().toAbsolutePath().getParent())
                 ? factura.pdf().toAbsolutePath()
                 : carpetaSiNoExiste.resolve(datos.nombreArchivo()).toAbsolutePath();

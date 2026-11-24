@@ -22,6 +22,26 @@ class ReglasTest {
     }
 
     @Test
+    void unaComunidadLlamadaPorSuCalleSeReconocePorElCifOPorLaTarifa() {
+        // Como en la hoja «sociedades» de siempre: nombre de calle y CIF con H.
+        Cliente calle = new Cliente(0, "C/ Mayor 12", "C/ Mayor 12", "H39000001", "C/ Mayor 12", "39300",
+                "Torrelavega", "", "");
+        assertEquals("Limpieza de comunidad", Reglas.concepto(calle, "", ""));
+        Cliente sinCif = new Cliente(0, "LA RONDA 7", "LA RONDA 7", "B39000002", "C/ Ronda 7", "", "", "", "");
+        assertEquals("Limpieza de cristales", Reglas.concepto(sinCif, "", ""));
+        assertEquals("Limpieza de comunidad", Reglas.concepto(sinCif, "Comunidad", ""));
+        assertEquals("Limpieza de cristales", Reglas.concepto(sinCif, "99.99", ""), "una tarifa numérica no cuenta");
+    }
+
+    @Test
+    void laDescripcionDeLaHojaVaEntreParentesis() {
+        assertEquals("Limpieza de cristales (abril mayo junio)",
+                Reglas.concepto(Ejemplos.comercio(), "", " abril mayo junio "));
+        assertEquals("Limpieza de comunidad (2º trimestre)",
+                Reglas.concepto(Ejemplos.comunidad(), "Comunidad", "2º trimestre"));
+    }
+
+    @Test
     void formateaNifSinDuplicarGuion() {
         assertEquals("12345678-Z", Reglas.formatearNif(" 12345678Z "));
         assertEquals("12345678-Z", Reglas.formatearNif("12345678-Z"));

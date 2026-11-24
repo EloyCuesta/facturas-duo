@@ -45,7 +45,16 @@ class RevisorTest {
         assertEquals("Falta la base imponible o no es mayor que cero",
                 revisar(fila("1", "El salon vintage", "0", "0", "1")).mensaje());
         assertEquals("Falta el IVA o es negativo", revisar(fila("1", "El salon vintage", "1", "-1", "1")).mensaje());
-        assertEquals("Cliente no encontrado", revisar(fila("1", "Salon", "1", "0", "1")).mensaje());
+        assertEquals("Cliente no encontrado", revisar(fila("1", "Bar desconocido", "1", "0", "1")).mensaje());
+        assertEquals("Falta el número de factura", revisar(fila("-------", "El salon vintage", "1", "0", "1")).mensaje());
+    }
+
+    @Test
+    void anteUnaErrataSugiereElClienteMasParecidoSinElegirlo() {
+        Revision errata = revisar(fila("298", "el salom vintaje", "16.5", "3.47", "19.97"));
+        assertTrue(errata.esError());
+        assertTrue(errata.sinCliente());
+        assertEquals("Cliente no encontrado: ¿es «El salón vintage»?", errata.mensaje());
     }
 
     @Test

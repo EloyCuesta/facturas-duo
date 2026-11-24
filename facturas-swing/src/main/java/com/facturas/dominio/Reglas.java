@@ -23,18 +23,40 @@ public final class Reglas {
     }
 
     /**
-     * El concepto no se lee de la hoja: sale del cliente. Si su nombre comercial o
-     * su razón social hablan de un portal o una comunidad, es «Limpieza de
-     * comunidad»; si no, «Limpieza de cristales».
+     * El concepto de la factura: «Limpieza de comunidad» o «Limpieza de cristales»
+     * (ver {@link #esComunidad}) y, si la fila de la hoja trae descripción (por
+     * ejemplo «abril mayo junio» en una trimestral), esa descripción entre paréntesis.
      */
+    public static String concepto(Cliente cliente, String tarifa, String descripcion) {
+        String concepto = esComunidad(cliente, tarifa) ? LIMPIEZA_DE_COMUNIDAD : LIMPIEZA_DE_CRISTALES;
+        String extra = Textos.limpio(descripcion);
+        return extra.isEmpty() ? concepto : concepto + " (" + extra + ")";
+    }
+
+    /** El concepto solo con lo que se sabe del cliente (sin tarifa ni descripción de la hoja). */
     public static String conceptoPara(Cliente cliente) {
-        if (cliente == null) {
-            return LIMPIEZA_DE_CRISTALES;
+        return concepto(cliente, "", "");
+    }
+
+    /**
+     * Es una comunidad si la columna Tarifa de la hoja dice «Comunidad», si el CIF
+     * del cliente empieza por H (la letra de las comunidades de propietarios) o si
+     * su nombre comercial o su razón social dicen «portal», «comunidad» o
+     * «comunidades». En el Excel de siempre las comunidades se llaman por su calle
+     * («C/ Mayor 12»), así que solo la regla del nombre no bastaba.
+     */
+    public static boolean esComunidad(Cliente cliente, String tarifa) {
+        if (Textos.sinTildes(tarifa).matches(".*\\bcomunidad(es)?\\b.*")) {
+            return true;
         }
-        String indicador = Textos.sinTildes(cliente.nombreComercial() + " " + cliente.razonSocial());
-        return indicador.matches(".*\\b(portal|comunidad|comunidades)\\b.*")
-                ? LIMPIEZA_DE_COMUNIDAD
-                : LIMPIEZA_DE_CRISTALES;
+        if (cliente == null) {
+            return false;
+        }
+        if (normalizarNif(cliente.nif()).startsWith("H")) {
+            return true;
+        }
+        String nombres = Textos.sinTildes(cliente.nombreComercial() + " " + cliente.razonSocial());
+        return nombres.matches(".*\\b(portal|comunidad|comunidades)\\b.*");
     }
 
     /** Conserva los NIF ya formateados y añade el guion a un DNI de 8 cifras. */
@@ -82,6 +104,53 @@ public final class Reglas {
         }
         return clave.equals(claveNombre(cliente.nombreComercial()))
                 || clave.equals(claveNombre(cliente.razonSocial()));
+    }
+
+    /**
+     * Para ayudar con las erratas de la hoja («bar el puertoo»): el nombre de
+     * cliente más parecido, si se diferencia en pocas letras. Solo es una
+     * sugerencia; la factura no se genera hasta que el nombre coincide.
+     *
+     * @return el nombre comercial o la razón social más parecidos, o null
+     */
+    public static String clienteParecido(String buscado, java.util.Collection<Cliente> clientes) {
+        String clave = claveNombre(buscado);
+        if (clave.length() < 4) {
+            return null;
+        }
+        int margen = Math.max(1, Math.min(3, clave.length() / 5));
+        String mejor = null;
+        int mejorDistancia = Integer.MAX_VALUE;
+        for (Cliente cliente : clientes) {
+            for (String nombre : new String[]{cliente.nombreComercial(), cliente.razonSocial()}) {
+                int distancia = distancia(clave, claveNombre(nombre));
+                if (distancia <= margen && distancia < mejorDistancia) {
+                    mejor = nombre;
+                    mejorDistancia = distancia;
+                }
+            }
+        }
+        return mejor;
+    }
+
+    /** Cuántas letras hay que cambiar, añadir o quitar para pasar de un texto a otro. */
+    static int distancia(String a, String b) {
+        int[] anterior = new int[b.length() + 1];
+        int[] actual = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) {
+            anterior[j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            actual[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cambio = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                actual[j] = Math.min(Math.min(actual[j - 1] + 1, anterior[j] + 1), anterior[j - 1] + cambio);
+            }
+            int[] cambioDeFila = anterior;
+            anterior = actual;
+            actual = cambioDeFila;
+        }
+        return anterior[b.length()];
     }
 
     /** «269», «269,0» y «269.00» son la misma factura. */

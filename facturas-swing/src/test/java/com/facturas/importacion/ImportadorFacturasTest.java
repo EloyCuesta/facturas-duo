@@ -1,10 +1,14 @@
 package com.facturas.importacion;
 
 import com.facturas.dominio.FilaFactura;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -99,7 +103,73 @@ class ImportadorFacturasTest {
 
         Path sinEjemplo = new HojasDePrueba().hoja("Hoja3", new Object[]{"x"}).xlsx(carpeta, "sin.xlsx");
         IOException error = assertThrows(IOException.class, () -> importador.leer(sinEjemplo.toFile()));
-        assertEquals("El archivo no tiene la hoja «ejemplo».", error.getMessage());
+        assertEquals("El archivo no tiene la hoja «ejemplo» ni ninguna hoja con las columnas «Nº» y «Cliente».",
+                error.getMessage());
+    }
+
+    /**
+     * Como el Excel de siempre (con datos inventados): sin hoja «ejemplo», las
+     * facturas en «Hoja3» con título, filas de sección, fórmulas y totales al final,
+     * y las hojas de clientes al lado.
+     */
+    @Test
+    void leeLaHoja3DelExcelDeSiempre() throws Exception {
+        Path archivo = carpeta.resolve("junio.xlsx");
+        try (XSSFWorkbook libro = new XSSFWorkbook()) {
+            libro.createSheet("comercios").createRow(0).createCell(0).setCellValue("Cliente");
+            libro.createSheet("sociedades").createRow(0).createCell(0).setCellValue("Cliente");
+            Sheet hoja = libro.createSheet("Hoja3");
+            hoja.createRow(0).createCell(0).setCellValue("FACTURAS EMITIDAS Junio");
+            Row cabecera = hoja.createRow(1);
+            String[] titulos = {"Nº", "Cliente", "Base imponible", "IVA", "Tarifa", "Total", "CP", "Cobro", "Descripción"};
+            for (int i = 0; i < titulos.length; i++) {
+                cabecera.createCell(i).setCellValue(titulos[i]);
+            }
+            hoja.createRow(2).createCell(0).setCellValue("Comercios");
+            factura(hoja, 3, 269, "Salon vintage", 21.03, null);
+            factura(hoja, 4, 270, "Bar Uno", 14.46, null);
+            hoja.getRow(4).createCell(8).setCellValue("abril mayo junio");
+            hoja.createRow(5).createCell(4).setCellValue("Comunidades");
+            factura(hoja, 6, 271, "C/ Mayor 12", 150, "Comunidad");
+            Row iva = hoja.createRow(8);
+            iva.createCell(4).setCellValue("IVA");
+            iva.createCell(5).setCellFormula("SUM(D4:D7)");
+            Row subtotal = hoja.createRow(9);
+            subtotal.createCell(4).setCellValue("Subtotal");
+            subtotal.createCell(5).setCellFormula("SUM(F4:F7)");
+            try (OutputStream salida = Files.newOutputStream(archivo)) {
+                libro.write(salida);
+            }
+        }
+
+        ImportadorFacturas.Leidas leidas = importador.leerConHoja(archivo.toFile());
+
+        assertEquals("Hoja3", leidas.hoja());
+        List<FilaFactura> filas = leidas.filas();
+        assertEquals(List.of("269", "270", "271"), filas.stream().map(FilaFactura::numero).toList());
+        assertEquals(new BigDecimal("4.42"), filas.get(0).iva(), "21,03 × 0,21 = 4,4163");
+        assertEquals(new BigDecimal("25.45"), filas.get(0).total());
+        assertEquals(new BigDecimal("3.04"), filas.get(1).iva());
+        assertEquals(new BigDecimal("17.50"), filas.get(1).total());
+        assertEquals("abril mayo junio", filas.get(1).descripcion());
+        assertEquals("C/ Mayor 12", filas.get(2).cliente());
+        assertEquals("Comunidad", filas.get(2).tarifa());
+        assertEquals("Limpieza de comunidad", filas.get(2).concepto(null));
+        assertEquals(new BigDecimal("181.50"), filas.get(2).total());
+    }
+
+    private static void factura(Sheet hoja, int fila, int numero, String cliente, double base, String tarifa) {
+        Row r = hoja.createRow(fila);
+        int excel = fila + 1;
+        r.createCell(0).setCellValue(numero);
+        r.createCell(1).setCellValue(cliente);
+        r.createCell(2).setCellValue(base);
+        r.createCell(3).setCellFormula("C" + excel + "*0.21");
+        if (tarifa != null) {
+            r.createCell(4).setCellValue(tarifa);
+        }
+        r.createCell(5).setCellFormula("C" + excel + "+D" + excel);
+        r.createCell(7).setCellValue("emitidas");
     }
 
     @Test

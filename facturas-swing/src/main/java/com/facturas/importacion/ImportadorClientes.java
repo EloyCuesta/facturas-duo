@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Lee los clientes de las hojas «comercios» y «sociedades». La primera fila de
@@ -89,17 +91,27 @@ public final class ImportadorClientes {
         return texto.replace("-", "").isBlank() ? "" : texto;
     }
 
-    /** "39300, Torrelavega", "39300 Torrelavega" o solo "Torrelavega". */
+    /**
+     * La población tal como se escribe en las hojas: "39300, Torrelavega",
+     * "39507,Udias", "39509 Cabrojo (Cantabria)", "28669 Boadilla del Monte, Madrid",
+     * "Torrelavega, 39300" o solo "Torrelavega". El código postal son las 5 cifras
+     * del principio (o del final); todo lo demás es la localidad. Antes se cortaba
+     * por la primera coma y "28669 Boadilla del Monte" no cabía como código postal:
+     * la importación entera fallaba.
+     */
     record Poblacion(String codigoPostal, String localidad) {
+        private static final Pattern CODIGO_DELANTE = Pattern.compile("(\\d{5})[\\s,]*(.*)");
+        private static final Pattern CODIGO_DETRAS = Pattern.compile("(.*?)[\\s,]+(\\d{5})");
+
         static Poblacion de(String texto) {
             String valor = Textos.limpio(texto);
-            int coma = valor.indexOf(',');
-            if (coma > 0) {
-                return new Poblacion(valor.substring(0, coma).trim(), valor.substring(coma + 1).trim());
+            Matcher delante = CODIGO_DELANTE.matcher(valor);
+            if (delante.matches()) {
+                return new Poblacion(delante.group(1), delante.group(2).trim());
             }
-            String[] partes = valor.split("\\s+", 2);
-            if (partes.length == 2 && partes[0].matches("\\d{5}")) {
-                return new Poblacion(partes[0], partes[1].trim());
+            Matcher detras = CODIGO_DETRAS.matcher(valor);
+            if (detras.matches()) {
+                return new Poblacion(detras.group(2), detras.group(1).trim());
             }
             return new Poblacion("", valor);
         }

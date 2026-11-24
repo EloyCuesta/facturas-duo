@@ -6,6 +6,7 @@ package com.facturas.dominio;
  * @param cliente el cliente encontrado, o null si no se encontró uno solo
  */
 public record Revision(FilaFactura fila, Cliente cliente, Estado estado, String mensaje) {
+    public static final String CLIENTE_NO_ENCONTRADO = "Cliente no encontrado";
 
     public enum Estado {
         /** Se puede generar. */
@@ -14,6 +15,10 @@ public record Revision(FilaFactura fila, Cliente cliente, Estado estado, String 
         YA_GENERADA,
         /** Falta algo o hay un dato mal: no se genera. */
         ERROR
+    }
+
+    public boolean sinCliente() {
+        return mensaje.startsWith(CLIENTE_NO_ENCONTRADO);
     }
 
     public boolean esError() {
