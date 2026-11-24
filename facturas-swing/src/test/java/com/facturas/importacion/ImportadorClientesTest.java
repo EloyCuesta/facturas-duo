@@ -68,6 +68,22 @@ class ImportadorClientesTest {
     }
 
     @Test
+    void separaCodigoPostalYLocalidadComoVienenEnLasHojasReales() {
+        assertEquals(new ImportadorClientes.Poblacion("39300", "Torrelavega"),
+                ImportadorClientes.Poblacion.de("39300, Torrelavega"));
+        assertEquals(new ImportadorClientes.Poblacion("39507", "Udias"),
+                ImportadorClientes.Poblacion.de("39507,Udias"));
+        assertEquals(new ImportadorClientes.Poblacion("39509", "Cabrojo (Cantabria)"),
+                ImportadorClientes.Poblacion.de("39509 Cabrojo (Cantabria)"));
+        assertEquals(new ImportadorClientes.Poblacion("28669", "Boadilla del Monte, Madrid"),
+                ImportadorClientes.Poblacion.de("28669 Boadilla del Monte, Madrid"));
+        assertEquals(new ImportadorClientes.Poblacion("39300", "Torrelavega"),
+                ImportadorClientes.Poblacion.de("Torrelavega, 39300"));
+        assertEquals(new ImportadorClientes.Poblacion("", "Torrelavega, Cantabria"),
+                ImportadorClientes.Poblacion.de("Torrelavega, Cantabria"));
+    }
+
+    @Test
     void avisaSiNoHayNingunaDeLasDosHojas() throws Exception {
         Path archivo = new HojasDePrueba().hoja("clientes", new Object[]{"x"}).xlsx(carpeta, "x.xlsx");
         IOException error = assertThrows(IOException.class, () -> importador.leer(archivo.toFile()));

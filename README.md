@@ -19,27 +19,37 @@ Los cambios respecto a la primera versión están en [CAMBIOS.md](CAMBIOS.md).
 
 ## Las hojas de cálculo
 
-**Facturas del mes** — solo se lee la hoja `ejemplo` de un `.xlsx`, `.xls` u `.ods`
-(un CSV se rechaza). La fila de cabecera se reconoce por «Nº» y «Cliente»; si no está,
-se salta la primera fila.
+**Facturas del mes** — se lee una sola hoja de un `.xlsx`, `.xls` u `.ods` (un CSV se
+rechaza): la que se llame `ejemplo` o, si no hay, la que tenga una cabecera con «Nº» y
+«Cliente». En el Excel de siempre es `Hoja3`, con el título «FACTURAS EMITIDAS <mes>»
+encima, una fila «Comercios», luego «Comunidades», y el IVA, subtotal y total al final.
 
 | Columna | Contenido | Uso |
 | --- | --- | --- |
-| A | Nº | número de factura, solo cifras |
+| A | Nº | número de factura, solo cifras («-------» = no se factura) |
 | B | Cliente | nombre comercial o razón social, escrito entero como en Clientes |
 | C | Base imponible | se copia tal cual |
-| D | IVA | se copia tal cual |
-| E | Tarifa | no se usa |
-| F | Total | se copia tal cual |
+| D | IVA | se copia tal cual (en la hoja es la fórmula C × 0,21) |
+| E | Tarifa | si dice «Comunidad», el concepto es «Limpieza de comunidad» |
+| F | Total | se copia tal cual (en la hoja, C + D) |
+| G, H | CP, Cobro | no se usan |
+| I | Descripción | si trae algo, va entre paréntesis detrás del concepto |
 
-Las filas sin ningún importe mayor que cero (totales, notas) no cuentan.
+Las filas sin número ni cliente (secciones, totales) y las que no tienen ningún importe
+no cuentan. De las fórmulas se usa su resultado redondeado a céntimos, como lo enseña
+Excel; por eso la suma de las facturas puede diferir en unos céntimos del «Subtotal» de
+la hoja, que suma los valores sin redondear.
 
 **Clientes** — hojas `comercios` y `sociedades`; la primera fila de cada una es la cabecera.
 
 - `comercios`: A nombre comercial · B nombre · C apellidos · D NIF · E dirección ·
-  F población («39300, Torrelavega») · G teléfono · H email («-» = sin email).
-  La razón social es «nombre apellidos».
+  F población · G teléfono · H email («-» = sin email). La razón social es
+  «nombre apellidos». Las columnas de periodicidad, precio y detalles no se usan.
 - `sociedades`: A razón social · B NIF · C dirección · D población · E teléfono · F email.
+  Aquí están también las comunidades, con su calle como nombre y CIF con H.
+- La población puede venir como «39300, Torrelavega», «39507,Udias»,
+  «39509 Cabrojo (Cantabria)» o «28669 Boadilla del Monte, Madrid»: el código postal
+  son las 5 cifras y el resto la localidad.
 
 Si el NIF ya existe (sin contar guiones ni espacios), el cliente se actualiza con lo de la hoja.
 
@@ -50,12 +60,14 @@ Son peculiares, pero son así porque así se factura. Están en `dominio/Reglas.
 
 - **Los importes no se calculan.** Base, IVA y total se copian de la hoja (redondeados a
   céntimos). La etiqueta «IVA 21%» es fija. No hay retención.
-- **El concepto sale del cliente**, no de la hoja: «Limpieza de comunidad» si el nombre
-  comercial o la razón social contienen *portal*, *comunidad* o *comunidades*; si no,
-  «Limpieza de cristales».
+- **El concepto** es «Limpieza de comunidad» si la Tarifa de la fila dice «Comunidad»,
+  si el CIF del cliente empieza por H (comunidades de propietarios) o si su nombre
+  contiene *portal*, *comunidad* o *comunidades*; si no, «Limpieza de cristales». Si la
+  fila trae Descripción, va entre paréntesis: «Limpieza de cristales (abril mayo junio)».
 - **El cliente se busca por el nombre entero**, sin tildes, mayúsculas, signos ni
   artículos (el, la, los, las, de, del). «Farmacia» no encuentra a «Farmacia Central».
-  Si coinciden dos clientes, es un error.
+  Si coinciden dos clientes, es un error. Ante una errata («bar el puertoo») se sugiere
+  el cliente más parecido, pero no se elige solo.
 - **La plantilla es una copia a medida del modelo**: cada marco, raya y texto va en su
   coordenada exacta (puntos desde la esquina superior izquierda de un A4). No se
   recoloca a ojo. En la línea «Nombre:» la primera palabra va en una columna y el resto

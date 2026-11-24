@@ -4,7 +4,6 @@ import com.facturas.dominio.DatosFactura;
 import com.facturas.dominio.Empresa;
 import com.facturas.dominio.FilaFactura;
 import com.facturas.dominio.FormaPago;
-import com.facturas.dominio.Reglas;
 import com.facturas.dominio.Revision;
 import com.facturas.importacion.ImportadorFacturas;
 import com.facturas.servicio.Facturacion;
@@ -83,7 +82,7 @@ final class PantallaFacturar implements Pantalla {
             .columna("Cliente encontrado", String.class,
                     f -> f.revision().cliente() == null ? "" : f.revision().cliente().nombreFiscal(), 170)
             .columna("Concepto", String.class,
-                    f -> f.revision().cliente() == null ? "" : Reglas.conceptoPara(f.revision().cliente()), 140)
+                    f -> f.revision().cliente() == null ? "" : f.revision().fila().concepto(f.revision().cliente()), 160)
             .columna("Base", BigDecimal.class, f -> f.revision().fila().base(), 75)
             .columna("IVA", BigDecimal.class, f -> f.revision().fila().iva(), 70)
             .columna("Total", BigDecimal.class, f -> f.revision().fila().total(), 80)
@@ -108,7 +107,8 @@ final class PantallaFacturar implements Pantalla {
         this.contexto = contexto;
         this.carpeta = new SelectorCarpeta(contexto.ajustes, false);
         raiz.add(Tema.cabecera("Facturar el mes",
-                "Elige el Excel u .ods del mes. Se lee solo la hoja «ejemplo» y se revisa cada fila antes de generar."),
+                "Elige el Excel u .ods del mes. Se lee la hoja de facturas («ejemplo» o la de «Nº» y «Cliente») "
+                        + "y se revisa cada fila antes de generar."),
                 BorderLayout.NORTH);
 
         JPanel archivoPanel = Tema.tarjeta();
@@ -228,13 +228,13 @@ final class PantallaFacturar implements Pantalla {
         ocupar(true);
         File elegido = archivo;
         EnSegundoPlano.hacer(raiz, "No se pudo leer " + elegido.getName(), () -> {
-            List<FilaFactura> leidas = new ImportadorFacturas().leer(elegido);
-            return new Leido(leidas, contexto.facturacion.revisar(leidas));
+            ImportadorFacturas.Leidas leidas = new ImportadorFacturas().leerConHoja(elegido);
+            return new Leido(leidas.hoja(), leidas.filas(), contexto.facturacion.revisar(leidas.filas()));
         }, leido -> {
             filas = leido.filas();
             revisiones = leido.revisiones();
             resultados = Map.of();
-            archivoElegido.setText(elegido.getName());
+            archivoElegido.setText(elegido.getName() + "  ·  hoja «" + leido.hoja() + "»");
             archivoElegido.setToolTipText(elegido.getAbsolutePath());
         }, () -> {
             ocupar(false);
@@ -242,7 +242,7 @@ final class PantallaFacturar implements Pantalla {
         });
     }
 
-    private record Leido(List<FilaFactura> filas, List<Revision> revisiones) {
+    private record Leido(String hoja, List<FilaFactura> filas, List<Revision> revisiones) {
     }
 
     private void refrescar() {
@@ -298,7 +298,7 @@ final class PantallaFacturar implements Pantalla {
                     Tema.TEXTO_ERROR);
             return;
         }
-        long sinCliente = revisiones.stream().filter(r -> r.mensaje().equals("Cliente no encontrado")).count();
+        long sinCliente = revisiones.stream().filter(Revision::sinCliente).count();
         if (sinCliente > 0) {
             Tema.avisar(franja, sinCliente + (sinCliente == 1 ? " fila tiene" : " filas tienen")
                     + " un cliente que no está dado de alta, o cuyo nombre no coincide entero con el nombre "

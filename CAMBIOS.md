@@ -64,10 +64,32 @@ MySQL y el instalador `.exe`. Las reglas están explicadas en el [README](README
   (clases, informes de tests y los PDF de prueba).
 - **Fuera el código muerto**: el renderizador antiguo, `PanelFacturas`, unas 300 líneas
   de lectura de CSV que nunca se ejecutaban, `PdfFacturaVintageNotas` y varios métodos sin uso.
-- **50 tests** (antes 10), con datos inventados. Los de MySQL crean y borran su propia
+- **56 tests** (antes 10), con datos inventados. Los de MySQL crean y borran su propia
   base `facturas_test_*` y se saltan si no hay servidor configurado.
 - `.gitignore`: `facturas_generadas/` y los temporales de PDF, para que no se vuelvan a
   subir facturas.
+
+## Tras probar con el Excel real (junio, facturas 269 a 321)
+
+- **Vuelve a leerse la `Hoja3`.** La app la leía al principio, pero desde el commit
+  «Ejecutable» exigía una hoja llamada `ejemplo` y rechazaba el Excel de siempre. Ahora
+  usa `ejemplo` si existe y, si no, la hoja con cabecera «Nº» y «Cliente».
+- **La importación de clientes ya no falla.** «28669 Boadilla del Monte, Madrid» se
+  cortaba por la coma y «28669 Boadilla del Monte» no cabía como código postal. En la app
+  original eso dejaba la importación a medias con el aviso engañoso «Revise que tenga las
+  hojas comercios y sociedades».
+- **Las comunidades llevan «Limpieza de comunidad».** En la hoja se llaman por su calle
+  («C/ Mayor 12») y la regla del nombre no las detectaba: ahora cuentan el CIF
+  con H y la Tarifa «Comunidad».
+- **La Descripción vuelve al concepto**, entre paréntesis (la trimestral de junio sale
+  «Limpieza de cristales (abril mayo junio)»). Al regenerar se conserva el concepto con
+  el que se facturó.
+- **Ayuda ante erratas:** «Cliente no encontrado: ¿es «Bar El Puerto»?».
+- **Número con guiones** («-------»): se explica como «Falta el número de factura».
+
+Resultado con ese Excel: 78 clientes importados y 51 de 54 facturas generadas. Las tres
+que no salen son fallos de la propia hoja: una sin número, una con el cliente mal
+escrito y una sin cliente.
 
 ## Lo que no se ha podido comprobar
 

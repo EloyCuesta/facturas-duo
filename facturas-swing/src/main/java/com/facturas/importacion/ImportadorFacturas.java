@@ -9,36 +9,61 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
- * Lee las facturas del mes de la hoja «ejemplo» (solo de esa hoja).
+ * Lee las facturas del mes de una sola hoja: la que se llama «ejemplo» o, si no
+ * hay ninguna con ese nombre, la primera cuya cabecera tenga «Nº» y «Cliente»
+ * (en el Excel de siempre es «Hoja3», con el título «FACTURAS EMITIDAS …» encima).
  *
  * <pre>
  *   A  Nº           número de factura
  *   B  Cliente      nombre comercial o razón social, tal cual está en Clientes
  *   C  Base         base imponible
  *   D  IVA          cuota de IVA
- *   E  Tarifa       no se usa
+ *   E  Tarifa       si dice «Comunidad», el concepto es «Limpieza de comunidad»
  *   F  Total        total a cobrar
- *   G, H...         no se usan
+ *   G, H         -   no se usan (CP, Cobro)
+ *   I  Descripción  si trae algo, va entre paréntesis detrás del concepto
  * </pre>
  *
  * Los importes se copian tal cual: no se calcula el IVA ni se comprueba que
- * base + IVA sea el total.
+ * base + IVA sea el total. En la hoja suelen ser fórmulas (D = C × 0,21 y
+ * F = C + D): se usa su resultado, redondeado a céntimos como lo muestra Excel.
+ * Las filas de sección («Comercios», «Comunidades») y las de totales del final no
+ * tienen número ni cliente, así que no cuentan.
  */
 public final class ImportadorFacturas {
     public static final String HOJA = "ejemplo";
     private static final Set<String> CABECERA_NUMERO = Set.of("n", "no", "numero", "nfactura", "numerofactura");
 
+    /** Las facturas y la hoja de la que salen, para decirlo en pantalla. */
+    public record Leidas(String hoja, List<FilaFactura> filas) {
+    }
+
     public List<FilaFactura> leer(File archivo) throws IOException {
+        return leerConHoja(archivo).filas();
+    }
+
+    public Leidas leerConHoja(File archivo) throws IOException {
         if (LectorHojas.esCsv(archivo)) {
-            throw new IOException("Las facturas se importan desde un Excel (.xlsx, .xls) o un .ods con la hoja «"
-                    + HOJA + "», no desde un CSV.");
+            throw new IOException("Las facturas se importan desde un Excel (.xlsx, .xls) o un .ods, no desde un CSV.");
         }
-        Hoja hoja = LectorHojas.leer(archivo).hoja(HOJA)
-                .orElseThrow(() -> new IOException("El archivo no tiene la hoja «" + HOJA + "»."));
-        return leer(hoja);
+        Hoja hoja = hojaDeFacturas(LectorHojas.leer(archivo))
+                .orElseThrow(() -> new IOException("El archivo no tiene la hoja «" + HOJA
+                        + "» ni ninguna hoja con las columnas «Nº» y «Cliente»."));
+        return new Leidas(hoja.nombre(), leer(hoja));
+    }
+
+    static Optional<Hoja> hojaDeFacturas(LectorHojas.Libro libro) {
+        Optional<Hoja> ejemplo = libro.hoja(HOJA);
+        if (ejemplo.isPresent()) {
+            return ejemplo;
+        }
+        return libro.hojas().values().stream()
+                .filter(hoja -> indiceCabecera(hoja.filas()) >= 0)
+                .findFirst();
     }
 
     List<FilaFactura> leer(Hoja hoja) {
@@ -61,7 +86,8 @@ public final class ImportadorFacturas {
             if (!tieneImportes || (numero.isEmpty() && cliente.isEmpty())) {
                 continue;
             }
-            facturas.add(new FilaFactura(fila.numero(), numero, cliente, base, iva, total));
+            facturas.add(new FilaFactura(fila.numero(), numero, cliente, base, iva, total, fila.celda(4),
+                    fila.celda(8)));
         }
         return facturas;
     }

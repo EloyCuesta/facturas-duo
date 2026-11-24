@@ -156,7 +156,7 @@ final class PantallaHistorial implements Pantalla {
         pregunta.add(new JLabel("<html>Se vuelve a hacer el PDF de la factura <b>" + factura.numero()
                 + "</b> con los datos <b>actuales</b> del cliente y de tu empresa.<br>"
                 + "Se mantienen el número, la fecha (" + factura.fecha().format(ModeloTabla.FECHA)
-                + ") y los importes.</html>"), BorderLayout.NORTH);
+                + "), el concepto y los importes.</html>"), BorderLayout.NORTH);
         pregunta.add(Tema.fila(FlowLayout.LEFT, new JLabel("Forma de pago"), forma), BorderLayout.CENTER);
         Object[] opciones = {"Regenerar", "Cancelar"};
         int respuesta = JOptionPane.showOptionDialog(raiz, pregunta, "Regenerar PDF", JOptionPane.DEFAULT_OPTION,
