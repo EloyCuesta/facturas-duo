@@ -23,9 +23,9 @@ public final class VentanaPrincipal extends JFrame {
     private final Map<Pantalla.Nombre, Pantalla> pantallas = new EnumMap<>(Pantalla.Nombre.class);
     private final Map<Pantalla.Nombre, JButton> botones = new EnumMap<>(Pantalla.Nombre.class);
 
-    public VentanaPrincipal(BaseDatos db) {
+    public VentanaPrincipal(BaseDatos db, Ajustes ajustes) {
         super("Facturas Dúo");
-        Contexto contexto = new Contexto(db, new Ajustes());
+        Contexto contexto = new Contexto(db, ajustes);
         contexto.navegador(this::mostrar);
 
         setSize(1180, 760);

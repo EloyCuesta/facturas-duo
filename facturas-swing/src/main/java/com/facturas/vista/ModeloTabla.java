@@ -38,10 +38,6 @@ final class ModeloTabla<T> extends AbstractTableModel {
     private final List<Columna<T>> columnas = new ArrayList<>();
     private List<T> filas = List.of();
 
-    ModeloTabla<T> columna(String nombre, Function<T, Object> valor) {
-        return columna(nombre, String.class, valor, 0);
-    }
-
     ModeloTabla<T> columna(String nombre, Class<?> tipo, Function<T, Object> valor, int ancho) {
         columnas.add(new Columna<>(nombre, tipo, valor, ancho));
         return this;
@@ -50,10 +46,6 @@ final class ModeloTabla<T> extends AbstractTableModel {
     void filas(List<T> nuevas) {
         filas = List.copyOf(nuevas);
         fireTableDataChanged();
-    }
-
-    List<T> filas() {
-        return filas;
     }
 
     T fila(int indiceModelo) {

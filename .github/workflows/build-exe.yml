@@ -23,7 +23,16 @@ jobs:
           java-version: '21'
 
       - name: Build con Maven (jar + exe)
-        run: mvn clean package jpackage:jpackage
+        run: mvn -B clean package jpackage:jpackage
+
+      # poi y poi-ooxml registran cada uno su lector de Excel en el mismo archivo de
+      # services; si el jar único se queda solo con uno, el instalador no abre .xls o .xlsx.
+      - name: Comprobar que el jar lee .xls y .xlsx
+        shell: bash
+        run: |
+          proveedores=$(unzip -p target/jpackage/facturas-swing.jar META-INF/services/org.apache.poi.ss.usermodel.WorkbookProvider)
+          echo "$proveedores" | grep -q HSSFWorkbookFactory || { echo "Falta el lector de .xls"; exit 1; }
+          echo "$proveedores" | grep -q XSSFWorkbookFactory || { echo "Falta el lector de .xlsx"; exit 1; }
 
       - name: Subir como artifact
         uses: actions/upload-artifact@v4

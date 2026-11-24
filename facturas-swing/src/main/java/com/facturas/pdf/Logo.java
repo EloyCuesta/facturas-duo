@@ -64,6 +64,14 @@ public final class Logo {
         return Optional.of(logo);
     }
 
+    /**
+     * Hay un logo elegido pero el archivo ya no está (se movió o se borró). Las
+     * facturas se generan igual, sin logo, así que hay que avisar.
+     */
+    public static boolean falta(String ruta) {
+        return ruta != null && !ruta.isBlank() && !Files.isRegularFile(Path.of(ruta.trim()));
+    }
+
     static Logo desde(BufferedImage original) throws IOException {
         BufferedImage preparada = reducir(limpiarFondo(original), LADO_MAXIMO);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

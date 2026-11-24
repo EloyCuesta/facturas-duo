@@ -6,6 +6,7 @@ import com.facturas.dominio.FilaFactura;
 import com.facturas.dominio.FormaPago;
 import com.facturas.dominio.Revision;
 import com.facturas.importacion.ImportadorFacturas;
+import com.facturas.pdf.Logo;
 import com.facturas.servicio.Facturacion;
 
 import javax.swing.JButton;
@@ -285,6 +286,7 @@ final class PantallaFacturar implements Pantalla {
     }
 
     private void avisos(long errores) {
+        Empresa datos;
         try {
             Optional<Empresa> empresa = contexto.empresas.obtener();
             if (empresa.isEmpty() || !empresa.get().estaCompleta()) {
@@ -293,23 +295,26 @@ final class PantallaFacturar implements Pantalla {
                         + "sin ellos no se puede generar ninguna factura.", Tema.FONDO_ERROR, Tema.TEXTO_ERROR);
                 return;
             }
+            datos = empresa.get();
         } catch (SQLException e) {
-            Tema.avisar(franja, "No se puede leer la base de datos: " + e.getMessage(), Tema.FONDO_ERROR,
+            Tema.avisar(franja, "No se puede leer la base de datos: " + Tema.html(e.getMessage()), Tema.FONDO_ERROR,
                     Tema.TEXTO_ERROR);
             return;
         }
+        List<String> avisos = new ArrayList<>();
+        if (Logo.falta(datos.logo())) {
+            avisos.add(Tema.avisoLogoPerdido(datos.logo()));
+        }
         long sinCliente = revisiones.stream().filter(Revision::sinCliente).count();
         if (sinCliente > 0) {
-            Tema.avisar(franja, sinCliente + (sinCliente == 1 ? " fila tiene" : " filas tienen")
+            avisos.add(sinCliente + (sinCliente == 1 ? " fila tiene" : " filas tienen")
                     + " un cliente que no está dado de alta, o cuyo nombre no coincide entero con el nombre "
-                    + "comercial o la razón social. Dalo de alta en «Clientes» y vuelve aquí: se revisa solo.",
-                    Tema.FONDO_AVISO, Tema.TEXTO_AVISO);
+                    + "comercial o la razón social. Dalo de alta en «Clientes» y vuelve aquí: se revisa solo.");
         } else if (errores > 0) {
-            Tema.avisar(franja, "Las filas en rojo no se generarán: la columna Estado dice por qué.",
-                    Tema.FONDO_AVISO, Tema.TEXTO_AVISO);
-        } else {
-            Tema.avisar(franja, null, null, null);
+            avisos.add("Las filas en rojo no se generarán: la columna Estado dice por qué.");
         }
+        Tema.avisar(franja, avisos.isEmpty() ? null : String.join("<br>", avisos), Tema.FONDO_AVISO,
+                Tema.TEXTO_AVISO);
     }
 
     // ---- opciones ------------------------------------------------------------
@@ -393,19 +398,20 @@ final class PantallaFacturar implements Pantalla {
                             progreso.setValue(hechas);
                             progreso.setString(hechas + " de " + total);
                         })),
-                hechos -> terminar(hechos, destino),
+                hechos -> terminar(hechos, destino, conSustitucion),
                 () -> {
                     ocupar(false);
                     refrescar();
                 });
     }
 
-    private void terminar(List<Facturacion.Resultado> hechos, Path destino) {
+    /** @param conSustitucion lo que estaba marcado al pulsar «Generar», no lo que esté marcado ahora */
+    private void terminar(List<Facturacion.Resultado> hechos, Path destino, boolean conSustitucion) {
         Map<Integer, Facturacion.Resultado> porFila = new HashMap<>();
         List<Revision> nuevas = new ArrayList<>();
         for (Facturacion.Resultado resultado : hechos) {
             nuevas.add(resultado.revision());
-            if (resultado.generada() || resultado.revision().seGenera(sustituir.isSelected())) {
+            if (resultado.generada() || resultado.revision().seGenera(conSustitucion)) {
                 porFila.put(resultado.revision().fila().filaHoja(), resultado);
             }
         }
@@ -430,11 +436,15 @@ final class PantallaFacturar implements Pantalla {
         }
     }
 
+    /** Mientras se lee o se genera no se puede cambiar nada de lo que se usa para generar. */
     private void ocupar(boolean siNo) {
         ocupado = siNo;
         elegir.setEnabled(!siNo);
         releer.setEnabled(!siNo && archivo != null);
         carpeta.setEnabled(!siNo);
+        fecha.setEnabled(!siNo);
+        formaPago.setEnabled(!siNo);
+        sustituir.setEnabled(!siNo);
         generar.setEnabled(!siNo);
         vistaPrevia.setEnabled(!siNo);
         if (!siNo) {

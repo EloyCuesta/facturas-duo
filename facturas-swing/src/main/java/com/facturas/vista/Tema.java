@@ -2,9 +2,9 @@ package com.facturas.vista;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
-import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
@@ -144,6 +144,18 @@ final class Tema {
         return franja;
     }
 
+    /** Un texto cualquiera (una ruta, un mensaje de MySQL) dentro de una etiqueta con HTML. */
+    static String html(String texto) {
+        return texto == null ? "" : texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    /** El mismo aviso en Facturar y en Mi empresa cuando el archivo del logo ya no está. */
+    static String avisoLogoPerdido(String ruta) {
+        return "No se encuentra el logo (" + html(ruta) + "): las facturas saldrán sin él. "
+                + "Elígelo otra vez en «Mi empresa».";
+    }
+
+    /** @param texto puede llevar etiquetas HTML sencillas ({@code <br>}, {@code <b>}) */
     static void avisar(JLabel franja, String texto, Color fondo, Color letra) {
         franja.setText(texto == null ? "" : "<html>" + texto + "</html>");
         franja.setBackground(fondo);
@@ -155,10 +167,20 @@ final class Tema {
 
     static JTextField campo(int columnas) {
         JTextField campo = new JTextField(columnas);
-        campo.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDE),
-                BorderFactory.createEmptyBorder(6, 8, 6, 8)));
+        campo.setBorder(bordeCampo());
         return campo;
+    }
+
+    static JPasswordField contrasena(int columnas) {
+        JPasswordField campo = new JPasswordField(columnas);
+        campo.setBorder(bordeCampo());
+        return campo;
+    }
+
+    private static Border bordeCampo() {
+        return BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDE),
+                BorderFactory.createEmptyBorder(6, 8, 6, 8));
     }
 
     static void tabla(JTable tabla) {
@@ -238,11 +260,5 @@ final class Tema {
                 (int) (base.getRed() * origen + destino.getRed() * proporcion),
                 (int) (base.getGreen() * origen + destino.getGreen() * proporcion),
                 (int) (base.getBlue() * origen + destino.getBlue() * proporcion));
-    }
-
-    static void sinFondo(JComponent... componentes) {
-        for (JComponent componente : componentes) {
-            componente.setOpaque(false);
-        }
     }
 }

@@ -8,9 +8,12 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingWorker;
 import java.awt.BorderLayout;
+import java.awt.Cursor;
 import java.awt.FlowLayout;
 import java.sql.SQLException;
+import java.util.concurrent.ExecutionException;
 
 /** Lo que se recuerda entre una vez y otra, y cómo está la conexión. Se guarda al momento. */
 final class PantallaAjustes implements Pantalla {
@@ -22,14 +25,16 @@ final class PantallaAjustes implements Pantalla {
     private final JLabel conexion = new JLabel();
     private final JLabel estado = new JLabel(" ");
     private final JLabel letra = new JLabel();
+    private final JButton probar = Tema.secundario("Probar conexión");
+    private final JButton cambiar = Tema.secundario("Cambiar…");
 
     PantallaAjustes(Contexto contexto) {
         this.contexto = contexto;
         this.carpeta = new SelectorCarpeta(contexto.ajustes, true);
         raiz.add(Tema.cabecera("Ajustes", "Los cambios se guardan al momento."), BorderLayout.NORTH);
 
-        JButton probar = Tema.secundario("Probar conexión");
         probar.addActionListener(evento -> probar());
+        cambiar.addActionListener(evento -> cambiarConexion());
         abrirCarpeta.setOpaque(false);
 
         Formulario facturas = new Formulario()
@@ -39,8 +44,8 @@ final class PantallaAjustes implements Pantalla {
                         "La que aparece elegida al facturar. Con transferencia no se marca ninguna casilla.")
                 .campo("", abrirCarpeta);
         Formulario sistema = new Formulario()
-                .campo("Base de datos", Tema.fila(FlowLayout.LEFT, conexion, probar),
-                        "Se cambia con las variables FACTURAS_DB_URL, FACTURAS_DB_USER y FACTURAS_DB_PASSWORD.")
+                .campo("Base de datos", Tema.fila(FlowLayout.LEFT, conexion, probar, cambiar),
+                        "Servidor, usuario y contraseña de MySQL. Las variables FACTURAS_DB_*, si las hay, mandan.")
                 .campo("", estado)
                 .campo("Letra de las facturas", letra);
 
@@ -85,15 +90,44 @@ final class PantallaAjustes implements Pantalla {
         });
     }
 
+    /** En segundo plano: si MySQL no contesta, la ventana no se queda congelada mientras espera. */
     private void probar() {
-        try {
-            contexto.db.prepararEsquema();
-            int clientes = contexto.clientes.contar();
-            estado.setForeground(Tema.TEXTO_BIEN);
-            estado.setText("Conectado. Hay " + clientes + (clientes == 1 ? " cliente." : " clientes."));
-        } catch (SQLException e) {
-            estado.setForeground(Tema.TEXTO_ERROR);
-            estado.setText("<html>No se puede conectar: " + e.getMessage() + "</html>");
+        probar.setEnabled(false);
+        cambiar.setEnabled(false);
+        estado.setForeground(Tema.TEXTO_SUAVE);
+        estado.setText("Conectando…");
+        raiz.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        new SwingWorker<Integer, Void>() {
+            @Override
+            protected Integer doInBackground() throws SQLException {
+                contexto.db.prepararEsquema();
+                return contexto.clientes.contar();
+            }
+
+            @Override
+            protected void done() {
+                raiz.setCursor(Cursor.getDefaultCursor());
+                probar.setEnabled(true);
+                cambiar.setEnabled(true);
+                try {
+                    int clientes = get();
+                    estado.setForeground(Tema.TEXTO_BIEN);
+                    estado.setText("Conectado. Hay " + clientes + (clientes == 1 ? " cliente." : " clientes."));
+                } catch (ExecutionException e) {
+                    Throwable causa = e.getCause() == null ? e : e.getCause();
+                    estado.setForeground(Tema.TEXTO_ERROR);
+                    estado.setText("<html>No se puede conectar: " + Tema.html(causa.getMessage()) + "</html>");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }.execute();
+    }
+
+    private void cambiarConexion() {
+        if (DialogoConexion.cambiar(raiz, contexto.db, contexto.ajustes)) {
+            conexion.setText(contexto.db.configuracion().descripcion());
+            probar();
         }
     }
 }

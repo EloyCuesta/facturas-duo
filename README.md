@@ -13,7 +13,9 @@ Los cambios respecto a la primera versión están en [CAMBIOS.md](CAMBIOS.md).
 2. **Clientes**: da de alta los nuevos, a mano o con «Importar desde Excel…».
 3. **Facturar el mes**: elige el Excel u `.ods`. Al momento ves cada fila en verde
    (lista), amarillo (ya generada) o rojo (con el motivo). Elige fecha y forma de pago,
-   mira la vista previa (doble clic en una fila) y pulsa «Generar N facturas».
+   mira la vista previa (doble clic en una fila) y pulsa «Generar N facturas». Si el
+   archivo del logo ya no está donde se eligió, un aviso amarillo lo dice: las facturas
+   saldrían sin logo.
 4. **Facturas generadas**: el historial. Abrir el PDF, abrir la carpeta, regenerar un PDF
    tras corregir un cliente, o quitarlo del historial.
 
@@ -86,8 +88,18 @@ Son peculiares, pero son así porque así se factura. Están en `dominio/Reglas.
 
 Hace falta **MySQL 8** en marcha. La app crea la base `facturas_app` y sus tablas al
 arrancar (el esquema está en `src/main/resources/schema.sql`). Por defecto se conecta a
-`localhost:3306` con el usuario `root` y la contraseña `mysql`; se cambia con variables
-de entorno (o propiedades `-Dfacturas.db.url`, `.user`, `.password`):
+`localhost:3306` con el usuario `root` y la contraseña `mysql`.
+
+**Cambiar la conexión desde la app:** si no conecta al arrancar, el aviso tiene
+«Cambiar conexión…»; con la app abierta, está en **Ajustes → Base de datos → Cambiar…**.
+Se escriben el servidor (`localhost:3306`), el usuario y la contraseña, y solo se guarda si
+conecta. Se guarda en este equipo, en las preferencias del usuario de Windows (el registro,
+en `HKEY_CURRENT_USER\Software\JavaSoft\Prefs\com\facturas\facturas-duo`). **La contraseña
+queda ahí sin cifrar**: cualquiera que use tu usuario de Windows puede leerla.
+
+Las variables de entorno de siempre (o las propiedades `-Dfacturas.db.url`, `.user`,
+`.password`) siguen funcionando y **mandan** sobre lo guardado en la app; el diálogo avisa
+si hay alguna puesta:
 
 ```
 FACTURAS_DB_URL=jdbc:mysql://localhost:3306/facturas_app?useSSL=false&serverTimezone=UTC
@@ -95,7 +107,9 @@ FACTURAS_DB_USER=...
 FACTURAS_DB_PASSWORD=...
 ```
 
-En desarrollo:
+Si MySQL no contesta, el aviso sale a los 5 segundos (`connectTimeout=5000` en la URL por defecto).
+
+En desarrollo, con `JAVA_HOME` apuntando a un JDK 21:
 
 ```bash
 cd facturas-swing
@@ -133,7 +147,11 @@ cd facturas-swing
 mvn clean package jpackage:jpackage
 ```
 
-El instalador queda en `target/dist/`. Solo lleva el jar de `target/jpackage/`.
+El instalador queda en `target/dist/`. Solo lleva el jar de `target/jpackage/`, un jar
+único con todas las dependencias hecho con `maven-shade-plugin`. Tiene que ser shade (y no
+`maven-assembly-plugin`) porque `poi` y `poi-ooxml` registran su lector de Excel en el mismo
+archivo `META-INF/services` y hay que juntarlos: con assembly se perdía uno y el instalador
+no abría los `.xls`. El workflow comprueba que el jar lleva los dos.
 
 ## Cómo está organizado el código
 
@@ -144,7 +162,7 @@ com.facturas
   importacion/    lectura de .xlsx/.xls/.ods y de las hojas ejemplo, comercios y sociedades
   pdf/            la plantilla vintage, dibujada igual en el PDF y en la vista previa
   datos/          MySQL: conexión, esquema y repositorios
-  servicio/       facturar (revisar, generar, regenerar) y los ajustes guardados
+  servicio/       facturar (revisar, generar, regenerar) y los ajustes guardados (también la conexión)
   vista/          las pantallas Swing
 ```
 

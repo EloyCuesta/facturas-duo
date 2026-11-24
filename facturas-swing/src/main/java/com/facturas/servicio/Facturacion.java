@@ -23,7 +23,6 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.BiConsumer;
 
 /** Revisar las filas del mes, generar sus PDF y regenerar una factura del historial. */
@@ -56,10 +55,6 @@ public final class Facturacion {
 
     public GeneradorPdf generador() {
         return generador;
-    }
-
-    public Optional<Empresa> empresa() throws SQLException {
-        return empresas.obtener();
     }
 
     /** Revisa las filas con los datos que hay ahora en la base de datos. */

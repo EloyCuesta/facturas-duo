@@ -73,6 +73,13 @@ class ImportadorFacturasTest {
     }
 
     @Test
+    void leeLoMismoDeUnXls() throws Exception {
+        List<FilaFactura> xlsx = importador.leer(mes().xlsx(carpeta, "enero.xlsx").toFile());
+        List<FilaFactura> xls = importador.leer(mes().xls(carpeta, "enero.xls").toFile());
+        assertEquals(xlsx, xls);
+    }
+
+    @Test
     void unaCeldaNumericaConservaLosCentimosAunqueSeMuestreSinDecimales() throws Exception {
         Path archivo = new HojasDePrueba().hoja("ejemplo",
                 new Object[]{"N", "Cliente", "Base", "IVA", "", "Total"},

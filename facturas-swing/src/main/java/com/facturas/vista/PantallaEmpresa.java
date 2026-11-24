@@ -167,6 +167,8 @@ final class PantallaEmpresa implements Pantalla {
         } else if (!empresa.estaCompleta()) {
             Tema.avisar(franja, "Faltan: " + String.join(", ", empresa.datosQueFaltan())
                     + ". Sin ellos no se pueden generar facturas.", Tema.FONDO_AVISO, Tema.TEXTO_AVISO);
+        } else if (Logo.falta(empresa.logo())) {
+            Tema.avisar(franja, Tema.avisoLogoPerdido(empresa.logo()), Tema.FONDO_AVISO, Tema.TEXTO_AVISO);
         } else {
             Tema.avisar(franja, null, null, null);
         }

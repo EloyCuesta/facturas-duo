@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Revisa las filas de la hoja «ejemplo» antes de generar. Es la única
+ * Revisa las filas de la hoja de facturas del mes antes de generar. Es la única
  * validación: la pantalla y la generación usan la misma.
  */
 public final class Revisor {
