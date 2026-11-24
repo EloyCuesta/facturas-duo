@@ -133,6 +133,16 @@ class GeneradorPdfTest {
     }
 
     @Test
+    void avisaSiElArchivoDelLogoYaNoEsta() throws Exception {
+        Path logo = carpeta.resolve("logo.png");
+        Files.writeString(logo, "x");
+        assertFalse(Logo.falta(""), "sin logo elegido no falta nada");
+        assertFalse(Logo.falta(logo.toString()));
+        Files.delete(logo);
+        assertTrue(Logo.falta(logo.toString()));
+    }
+
+    @Test
     void eliminaRectanguloYSombraDelLogoSinBorrarSuInterior() {
         BufferedImage logo = new BufferedImage(9, 9, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < 9; y++) {

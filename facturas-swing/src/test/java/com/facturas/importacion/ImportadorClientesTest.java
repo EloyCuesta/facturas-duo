@@ -68,6 +68,13 @@ class ImportadorClientesTest {
     }
 
     @Test
+    void leeLoMismoDeUnXls() throws Exception {
+        ClientesLeidos xlsx = importador.leer(libro().xlsx(carpeta, "clientes.xlsx").toFile());
+        ClientesLeidos xls = importador.leer(libro().xls(carpeta, "clientes.xls").toFile());
+        assertEquals(xlsx, xls);
+    }
+
+    @Test
     void separaCodigoPostalYLocalidadComoVienenEnLasHojasReales() {
         assertEquals(new ImportadorClientes.Poblacion("39300", "Torrelavega"),
                 ImportadorClientes.Poblacion.de("39300, Torrelavega"));

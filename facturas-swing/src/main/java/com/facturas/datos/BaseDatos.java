@@ -14,19 +14,33 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * La conexión con MySQL. Se configura con variables de entorno o propiedades
- * de Java (las mismas de siempre):
- * <pre>
- *   FACTURAS_DB_URL       / facturas.db.url
- *   FACTURAS_DB_USER      / facturas.db.user       (por defecto root)
- *   FACTURAS_DB_PASSWORD  / facturas.db.password   (por defecto mysql)
- * </pre>
+ * La conexión con MySQL. Cada dato sale de lo primero que haya de esto:
+ * <ol>
+ *   <li>la variable de entorno o la propiedad de Java (las de siempre):
+ *   <pre>
+ *     FACTURAS_DB_URL       / facturas.db.url
+ *     FACTURAS_DB_USER      / facturas.db.user
+ *     FACTURAS_DB_PASSWORD  / facturas.db.password
+ *   </pre></li>
+ *   <li>lo que se guardó en la app («Cambiar conexión…», al arrancar o en Ajustes);</li>
+ *   <li>el valor por defecto: {@code localhost:3306}, usuario root, contraseña mysql.</li>
+ * </ol>
  * Cada operación abre su conexión y la cierra: es una app de escritorio de una
  * sola persona y así no hay conexiones caducadas que gestionar.
  */
 public final class BaseDatos {
-    static final String URL_POR_DEFECTO = "jdbc:mysql://localhost:3306/facturas_app"
-            + "?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&createDatabaseIfNotExist=true";
+    static final String SERVIDOR_POR_DEFECTO = "localhost:3306";
+    static final String BASE = "facturas_app";
+    /** connectTimeout: si MySQL no contesta, el aviso sale en 5 segundos y no en 20. */
+    static final String PARAMETROS = "useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
+            + "&createDatabaseIfNotExist=true&connectTimeout=5000";
+    static final String URL_POR_DEFECTO = "jdbc:mysql://" + SERVIDOR_POR_DEFECTO + "/" + BASE + "?" + PARAMETROS;
+
+    private static final String[][] VARIABLES = {
+            {"FACTURAS_DB_URL", "facturas.db.url"},
+            {"FACTURAS_DB_USER", "facturas.db.user"},
+            {"FACTURAS_DB_PASSWORD", "facturas.db.password"},
+    };
 
     /** Columnas que se añadieron después de la primera versión: {tabla, columna, definición}. */
     private static final String[][] COLUMNAS_NUEVAS = {
@@ -55,11 +69,46 @@ public final class BaseDatos {
     };
 
     public record Configuracion(String url, String usuario, String contrasena) {
+        public Configuracion {
+            url = url == null ? "" : url.trim();
+            usuario = usuario == null ? "" : usuario.trim();
+            contrasena = contrasena == null ? "" : contrasena;
+        }
+
         public static Configuracion desdeEntorno() {
+            return desdeEntorno(null);
+        }
+
+        /** @param guardada la que se guardó en la app, o null */
+        public static Configuracion desdeEntorno(Configuracion guardada) {
             return new Configuracion(
-                    valor("FACTURAS_DB_URL", "facturas.db.url", URL_POR_DEFECTO),
-                    valor("FACTURAS_DB_USER", "facturas.db.user", "root"),
-                    valor("FACTURAS_DB_PASSWORD", "facturas.db.password", "mysql"));
+                    valor(VARIABLES[0], guardada == null ? null : guardada.url(), URL_POR_DEFECTO),
+                    valor(VARIABLES[1], guardada == null ? null : guardada.usuario(), "root"),
+                    valor(VARIABLES[2], guardada == null ? null : guardada.contrasena(), "mysql"));
+        }
+
+        /** Una conexión a la base {@code facturas_app} de un servidor («localhost:3306»). */
+        public static Configuracion local(String servidor, String usuario, String contrasena) {
+            String limpio = servidor == null || servidor.isBlank() ? SERVIDOR_POR_DEFECTO : servidor.trim();
+            return new Configuracion("jdbc:mysql://" + limpio + "/" + BASE + "?" + PARAMETROS, usuario, contrasena);
+        }
+
+        /** El «servidor:puerto» de la URL, o el de por defecto si la URL no se entiende. */
+        public String servidor() {
+            String prefijo = "jdbc:mysql://";
+            if (!url.startsWith(prefijo)) {
+                return SERVIDOR_POR_DEFECTO;
+            }
+            String resto = url.substring(prefijo.length());
+            int fin = resto.length();
+            for (char separador : new char[]{'/', '?'}) {
+                int posicion = resto.indexOf(separador);
+                if (posicion >= 0) {
+                    fin = Math.min(fin, posicion);
+                }
+            }
+            String servidor = resto.substring(0, fin);
+            return servidor.isBlank() ? SERVIDOR_POR_DEFECTO : servidor;
         }
 
         /** Para mostrar en pantalla: sin la contraseña y sin los parámetros. */
@@ -68,12 +117,41 @@ public final class BaseDatos {
             return (interrogacion < 0 ? url : url.substring(0, interrogacion)) + " (usuario " + usuario + ")";
         }
 
-        private static String valor(String variable, String propiedad, String porDefecto) {
-            String valor = System.getenv(variable);
-            if (valor != null && !valor.isBlank()) {
-                return valor;
+        /**
+         * Las variables de entorno o propiedades de Java que están puestas: mandan
+         * sobre lo que se guarde en la app. Vacía si no hay ninguna.
+         */
+        public static List<String> variablesQueMandan() {
+            List<String> puestas = new ArrayList<>();
+            for (String[] variable : VARIABLES) {
+                if (!vacio(System.getenv(variable[0]))) {
+                    puestas.add(variable[0]);
+                } else if (!vacio(System.getProperty(variable[1]))) {
+                    puestas.add(variable[1]);
+                }
             }
-            return System.getProperty(propiedad, porDefecto);
+            return puestas;
+        }
+
+        private static String valor(String[] variable, String guardado, String porDefecto) {
+            String entorno = System.getenv(variable[0]);
+            if (!vacio(entorno)) {
+                return entorno;
+            }
+            String propiedad = System.getProperty(variable[1]);
+            if (!vacio(propiedad)) {
+                return propiedad;
+            }
+            // Una contraseña vacía guardada es válida (MySQL sin contraseña); una URL o un usuario vacíos, no.
+            boolean esContrasena = variable == VARIABLES[2];
+            if (guardado != null && (esContrasena || !guardado.isBlank())) {
+                return guardado;
+            }
+            return porDefecto;
+        }
+
+        private static boolean vacio(String texto) {
+            return texto == null || texto.isBlank();
         }
     }
 
@@ -82,7 +160,7 @@ public final class BaseDatos {
         T hacer(Connection conexion) throws SQLException;
     }
 
-    private final Configuracion configuracion;
+    private volatile Configuracion configuracion;
     private volatile boolean esquemaListo;
 
     public BaseDatos(Configuracion configuracion) {
@@ -95,6 +173,15 @@ public final class BaseDatos {
 
     public Configuracion configuracion() {
         return configuracion;
+    }
+
+    /**
+     * Pasa a usar otra conexión. Todos los repositorios comparten esta BaseDatos,
+     * así que el cambio vale al momento; el esquema se vuelve a preparar.
+     */
+    public synchronized void cambiar(Configuracion nueva) {
+        configuracion = nueva;
+        esquemaListo = false;
     }
 
     public Connection conexion() throws SQLException {
@@ -152,7 +239,8 @@ public final class BaseDatos {
     }
 
     private Connection abrir() throws SQLException {
-        return DriverManager.getConnection(configuracion.url(), configuracion.usuario(), configuracion.contrasena());
+        Configuracion actual = configuracion;
+        return DriverManager.getConnection(actual.url(), actual.usuario(), actual.contrasena());
     }
 
     /** Las sentencias de schema.sql sin crear ni elegir base: esa es la de la URL. */

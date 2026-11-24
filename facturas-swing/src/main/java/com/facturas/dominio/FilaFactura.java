@@ -3,7 +3,8 @@ package com.facturas.dominio;
 import java.math.BigDecimal;
 
 /**
- * Una fila de la hoja «ejemplo». Los importes se copian tal cual (redondeados a
+ * Una fila de la hoja de facturas del mes («ejemplo» o la de «Nº» y «Cliente»).
+ * Los importes se copian tal cual (redondeados a
  * céntimos): la app no calcula el IVA ni el total.
  *
  * @param filaHoja número de fila en la hoja de cálculo (empieza en 1), para los mensajes

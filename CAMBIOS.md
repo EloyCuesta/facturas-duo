@@ -1,3 +1,45 @@
+# Cambios de la versión 2.1.0
+
+Para cerrar el proyecto: un fallo serio del instalador, dos detalles de pantalla y la
+conexión de MySQL configurable sin variables de entorno.
+
+## Lo que cambia para quien la usa
+
+- **El instalador vuelve a abrir los `.xls`.** El jar único del `.exe` se hacía con
+  `maven-assembly-plugin`, que de dos archivos con el mismo nombre se queda con uno. `poi`
+  y `poi-ooxml` registran su lector de Excel en el mismo `META-INF/services`: se perdía el
+  de `.xls` y el `.exe` decía «Your InputStream was neither an OLE2 stream…». En desarrollo
+  no se notaba porque las librerías van por separado. Ahora el jar se hace con
+  `maven-shade-plugin`, que junta esos archivos. El workflow comprueba que el jar lleva los
+  dos lectores y hay tests que leen un `.xls`.
+- **La conexión con MySQL se cambia desde la app.** Antes solo con variables de entorno,
+  algo que con el `.exe` instalado no se hace a mano. Si no conecta al arrancar, el aviso
+  tiene «Cambiar conexión…»; con la app abierta, está en Ajustes. Solo se guarda si conecta
+  y vale al momento. Las variables de siempre siguen mandando si están puestas.
+- **Si el servidor no contesta** (por ejemplo, una IP equivocada), el aviso sale a los 5
+  segundos y no cuando se cansa Windows, unos 20. «Probar conexión» ya no congela la ventana.
+- **Aviso de logo perdido.** Si el archivo del logo se movió o se borró, las facturas salían
+  sin logo sin decir nada. Ahora Facturar y Mi empresa lo avisan.
+- **Facturar no se puede tocar mientras genera.** La fecha, la forma de pago y «Volver a
+  generar…» seguían activas; si se cambiaba la casilla a mitad, el resumen salía mal.
+
+## Lo que cambia por dentro
+
+- `BaseDatos.Configuracion` decide cada dato por este orden: variable de entorno,
+  propiedad `-D`, lo guardado en la app y el valor por defecto. `BaseDatos.cambiar` cambia la
+  conexión de todos los repositorios a la vez.
+- `Ajustes` guarda la conexión (`db.url`, `db.usuario`, `db.contrasena`) en las mismas
+  preferencias que el resto. La contraseña queda sin cifrar; está explicado en el README.
+- Nuevo `vista/DialogoConexion`. `Main` crea los `Ajustes` y se los pasa al arranque y a la ventana.
+- Fuera código sin uso (`Tema.sinFondo`, `ModeloTabla.filas()`, `ModeloTabla.columna` de dos
+  argumentos y `Facturacion.empresa()`) y textos que solo hablaban de la hoja «ejemplo».
+- 70 tests (antes 56): `.xls`, configuración de la conexión, ajustes y logo perdido.
+
+## Lo que no se ha podido comprobar
+
+- El `.exe` en sí: aquí no está WiX. Se ha comprobado el jar que lleva dentro (lee `.xls` y
+  `.xlsx`) y una imagen de la aplicación hecha con jpackage.
+
 # Cambios de la versión 2.0.0
 
 Una reforma completa del código conservando lo que hace peculiar a la app: la

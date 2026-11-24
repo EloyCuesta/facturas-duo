@@ -40,7 +40,8 @@ final class PantallaInicio implements Pantalla {
         pasos.add(paso("1. Revisa que tus datos y tu logo están bien.", "Mi empresa", Pantalla.Nombre.EMPRESA));
         pasos.add(paso("2. Da de alta los clientes nuevos (a mano o desde su Excel).", "Clientes",
                 Pantalla.Nombre.CLIENTES));
-        pasos.add(paso("3. Elige el Excel del mes (hoja «ejemplo»), revisa y genera los PDF.", "Facturar el mes",
+        pasos.add(paso("3. Elige el Excel del mes (la hoja «ejemplo» o la de «Nº» y «Cliente»), revisa y genera "
+                        + "los PDF.", "Facturar el mes",
                 Pantalla.Nombre.FACTURAR));
 
         JPanel centro = new JPanel(new BorderLayout(14, 14));

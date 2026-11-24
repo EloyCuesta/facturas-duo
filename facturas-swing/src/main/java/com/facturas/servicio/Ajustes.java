@@ -1,9 +1,11 @@
 package com.facturas.servicio;
 
+import com.facturas.datos.BaseDatos;
 import com.facturas.dominio.FormaPago;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.prefs.Preferences;
 
 /**
@@ -15,6 +17,9 @@ public final class Ajustes {
     private static final String FORMA_PAGO = "formaPago";
     private static final String ABRIR_CARPETA = "abrirCarpetaAlTerminar";
     private static final String ULTIMA_CARPETA_HOJAS = "ultimaCarpetaHojas";
+    private static final String DB_URL = "db.url";
+    private static final String DB_USUARIO = "db.usuario";
+    private static final String DB_CONTRASENA = "db.contrasena";
 
     private final Preferences preferencias;
 
@@ -68,5 +73,25 @@ public final class Ajustes {
         if (carpeta != null) {
             preferencias.put(ULTIMA_CARPETA_HOJAS, carpeta.toAbsolutePath().toString());
         }
+    }
+
+    /**
+     * La conexión de MySQL guardada desde la app, si se guardó alguna. Las
+     * variables FACTURAS_DB_* siguen mandando sobre ella (ver {@link BaseDatos}).
+     */
+    public Optional<BaseDatos.Configuracion> conexion() {
+        String url = preferencias.get(DB_URL, "");
+        if (url.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(new BaseDatos.Configuracion(url, preferencias.get(DB_USUARIO, ""),
+                preferencias.get(DB_CONTRASENA, "")));
+    }
+
+    /** Se guarda tal cual, también la contraseña: es el registro del usuario en este equipo. */
+    public void conexion(BaseDatos.Configuracion configuracion) {
+        preferencias.put(DB_URL, configuracion.url());
+        preferencias.put(DB_USUARIO, configuracion.usuario());
+        preferencias.put(DB_CONTRASENA, configuracion.contrasena());
     }
 }

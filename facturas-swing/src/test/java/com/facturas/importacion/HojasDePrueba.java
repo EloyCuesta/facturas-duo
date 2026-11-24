@@ -1,7 +1,9 @@
 package com.facturas.importacion;
 
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 import java.io.IOException;
@@ -14,7 +16,7 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-/** Crea libros pequeños para los tests: cada celda es un String o un Number. */
+/** Crea libros pequeños (.xlsx, .xls u .ods) para los tests: cada celda es un String o un Number. */
 final class HojasDePrueba {
     private final Map<String, Object[][]> hojas = new LinkedHashMap<>();
 
@@ -24,8 +26,16 @@ final class HojasDePrueba {
     }
 
     Path xlsx(Path carpeta, String nombre) throws IOException {
-        Path archivo = carpeta.resolve(nombre);
-        try (XSSFWorkbook libro = new XSSFWorkbook()) {
+        return excel(new XSSFWorkbook(), carpeta.resolve(nombre));
+    }
+
+    /** El formato antiguo de Excel (97-2003), que POI lee con otro lector que el .xlsx. */
+    Path xls(Path carpeta, String nombre) throws IOException {
+        return excel(new HSSFWorkbook(), carpeta.resolve(nombre));
+    }
+
+    private Path excel(Workbook nuevo, Path archivo) throws IOException {
+        try (Workbook libro = nuevo) {
             hojas.forEach((nombreHoja, filas) -> {
                 Sheet hoja = libro.createSheet(nombreHoja);
                 for (int i = 0; i < filas.length; i++) {
