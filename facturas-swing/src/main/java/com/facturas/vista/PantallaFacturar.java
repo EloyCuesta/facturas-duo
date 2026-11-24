@@ -1,0 +1,444 @@
+package com.facturas.vista;
+
+import com.facturas.dominio.DatosFactura;
+import com.facturas.dominio.Empresa;
+import com.facturas.dominio.FilaFactura;
+import com.facturas.dominio.FormaPago;
+import com.facturas.dominio.Reglas;
+import com.facturas.dominio.Revision;
+import com.facturas.importacion.ImportadorFacturas;
+import com.facturas.servicio.Facturacion;
+
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JFileChooser;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JProgressBar;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.FlowLayout;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.io.File;
+import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Lo que antes eran tres pantallas (importar, validar y generar) en una: se
+ * elige el Excel, se ve al momento qué filas están listas y por qué no lo están
+ * las demás, y se generan los PDF.
+ */
+final class PantallaFacturar implements Pantalla {
+    private static final DateTimeFormatter[] FORMATOS_FECHA = {
+            DateTimeFormatter.ofPattern("d/M/uuuu"),
+            DateTimeFormatter.ofPattern("d-M-uuuu"),
+            DateTimeFormatter.ISO_LOCAL_DATE,
+    };
+
+    /** Una fila de la tabla: la revisión y, si ya se intentó generar, lo que pasó. */
+    record FilaVista(Revision revision, Facturacion.Resultado resultado) {
+        String estado() {
+            return resultado != null ? resultado.mensaje() : revision.mensaje();
+        }
+
+        Color fondo() {
+            if (resultado != null) {
+                return resultado.generada() ? Tema.FONDO_BIEN : Tema.FONDO_ERROR;
+            }
+            return switch (revision.estado()) {
+                case ERROR -> Tema.FONDO_ERROR;
+                case YA_GENERADA -> Tema.FONDO_AVISO;
+                case LISTA -> null;
+            };
+        }
+    }
+
+    private final Contexto contexto;
+    private final JPanel raiz = Tema.pantalla();
+    private final JLabel archivoElegido = Tema.seccion("Ningún archivo elegido");
+    private final JButton elegir = Tema.primario("Elegir el Excel del mes…");
+    private final JButton releer = Tema.secundario("Volver a leer");
+    private final JLabel franja = Tema.franja();
+    private final ModeloTabla<FilaVista> modelo = new ModeloTabla<FilaVista>()
+            .columna("Fila", Integer.class, f -> f.revision().fila().filaHoja(), 40)
+            .columna("Nº", String.class, f -> f.revision().fila().numero(), 50)
+            .columna("Cliente en la hoja", String.class, f -> f.revision().fila().cliente(), 170)
+            .columna("Cliente encontrado", String.class,
+                    f -> f.revision().cliente() == null ? "" : f.revision().cliente().nombreFiscal(), 170)
+            .columna("Concepto", String.class,
+                    f -> f.revision().cliente() == null ? "" : Reglas.conceptoPara(f.revision().cliente()), 140)
+            .columna("Base", BigDecimal.class, f -> f.revision().fila().base(), 75)
+            .columna("IVA", BigDecimal.class, f -> f.revision().fila().iva(), 70)
+            .columna("Total", BigDecimal.class, f -> f.revision().fila().total(), 80)
+            .columna("Estado", String.class, FilaVista::estado, 210);
+    private final JTable tabla = modelo.crearTabla(FilaVista::fondo);
+    private final JLabel resumen = Tema.ayuda(" ");
+    private final JTextField fecha = Tema.campo(10);
+    private final JComboBox<FormaPago> formaPago = new JComboBox<>(FormaPago.values());
+    private final SelectorCarpeta carpeta;
+    private final JCheckBox sustituir = new JCheckBox("Volver a generar también las que ya están en el historial");
+    private final JProgressBar progreso = new JProgressBar();
+    private final JButton vistaPrevia = Tema.secundario("Vista previa");
+    private final JButton generar = Tema.primario("Generar facturas");
+
+    private File archivo;
+    private List<FilaFactura> filas = List.of();
+    private List<Revision> revisiones = List.of();
+    private Map<Integer, Facturacion.Resultado> resultados = Map.of();
+    private boolean ocupado;
+
+    PantallaFacturar(Contexto contexto) {
+        this.contexto = contexto;
+        this.carpeta = new SelectorCarpeta(contexto.ajustes, false);
+        raiz.add(Tema.cabecera("Facturar el mes",
+                "Elige el Excel u .ods del mes. Se lee solo la hoja «ejemplo» y se revisa cada fila antes de generar."),
+                BorderLayout.NORTH);
+
+        JPanel archivoPanel = Tema.tarjeta();
+        archivoPanel.setLayout(new BorderLayout(12, 0));
+        archivoPanel.add(archivoElegido, BorderLayout.CENTER);
+        archivoPanel.add(Tema.fila(FlowLayout.RIGHT, releer, elegir), BorderLayout.EAST);
+
+        JPanel arriba = new JPanel(new BorderLayout(0, 10));
+        arriba.setOpaque(false);
+        arriba.add(archivoPanel, BorderLayout.NORTH);
+        arriba.add(franja, BorderLayout.SOUTH);
+
+        JPanel centro = new JPanel(new BorderLayout(0, 8));
+        centro.setOpaque(false);
+        centro.add(arriba, BorderLayout.NORTH);
+        centro.add(new JScrollPane(tabla), BorderLayout.CENTER);
+        centro.add(resumen, BorderLayout.SOUTH);
+        raiz.add(centro, BorderLayout.CENTER);
+        raiz.add(opciones(), BorderLayout.SOUTH);
+
+        fecha.setText(LocalDate.now().format(ModeloTabla.FECHA));
+        fecha.setToolTipText("dd/mm/aaaa");
+        formaPago.setSelectedItem(contexto.ajustes.formaPago());
+        formaPago.setToolTipText("Con transferencia, las casillas «Metálico» y «Cargo a cuenta» quedan vacías.");
+        sustituir.setOpaque(false);
+        sustituir.setToolTipText("Se reemplaza el PDF y el registro con la fecha y la forma de pago de ahora.");
+        progreso.setStringPainted(true);
+        progreso.setVisible(false);
+
+        elegir.addActionListener(evento -> elegirArchivo());
+        releer.addActionListener(evento -> leerYRevisar());
+        sustituir.addActionListener(evento -> refrescar());
+        vistaPrevia.addActionListener(evento -> vistaPrevia(tabla.getSelectedRow()));
+        generar.addActionListener(evento -> generar());
+        tabla.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent evento) {
+                if (evento.getClickCount() == 2 && tabla.getSelectedRow() >= 0) {
+                    vistaPrevia(tabla.getSelectedRow());
+                }
+            }
+        });
+        refrescar();
+    }
+
+    private JPanel opciones() {
+        JPanel tarjeta = Tema.tarjeta();
+        tarjeta.setLayout(new BorderLayout(10, 10));
+
+        JPanel campos = new JPanel(new BorderLayout(16, 0));
+        campos.setOpaque(false);
+        campos.add(Tema.fila(FlowLayout.LEFT, new JLabel("Fecha de las facturas"), fecha,
+                new JLabel("   Forma de pago"), formaPago, new JLabel("   Carpeta")), BorderLayout.WEST);
+        campos.add(carpeta, BorderLayout.CENTER);
+
+        JPanel acciones = new JPanel(new BorderLayout(12, 0));
+        acciones.setOpaque(false);
+        acciones.add(sustituir, BorderLayout.WEST);
+        acciones.add(progreso, BorderLayout.CENTER);
+        acciones.add(Tema.fila(FlowLayout.RIGHT, vistaPrevia, generar), BorderLayout.EAST);
+
+        tarjeta.add(campos, BorderLayout.NORTH);
+        tarjeta.add(acciones, BorderLayout.SOUTH);
+        return tarjeta;
+    }
+
+    @Override
+    public JComponent componente() {
+        return raiz;
+    }
+
+    @Override
+    public void alMostrar() {
+        carpeta.refrescar();
+        if (ocupado) {
+            return;
+        }
+        if (filas.isEmpty()) {
+            refrescar();
+            return;
+        }
+        // Al volver de Clientes o de Mi empresa, la revisión tiene que verlo.
+        try {
+            revisiones = contexto.facturacion.revisar(filas);
+            resultados = Map.of();
+            refrescar();
+        } catch (SQLException e) {
+            Tema.avisar(franja, "No se puede leer la base de datos: " + e.getMessage(), Tema.FONDO_ERROR,
+                    Tema.TEXTO_ERROR);
+        }
+    }
+
+    // ---- elegir y revisar ----------------------------------------------------
+
+    private void elegirArchivo() {
+        JFileChooser selector = new JFileChooser();
+        Path ultima = contexto.ajustes.ultimaCarpetaHojas();
+        if (ultima != null) {
+            selector.setCurrentDirectory(ultima.toFile());
+        }
+        selector.setDialogTitle("El Excel del mes");
+        selector.setFileFilter(new FileNameExtensionFilter("Hojas de cálculo (*.xlsx, *.xls, *.ods)",
+                "xlsx", "xls", "ods"));
+        if (selector.showOpenDialog(raiz) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        archivo = selector.getSelectedFile();
+        contexto.ajustes.ultimaCarpetaHojas(archivo.toPath().getParent());
+        formaPago.setSelectedItem(contexto.ajustes.formaPago());
+        leerYRevisar();
+    }
+
+    private void leerYRevisar() {
+        if (archivo == null) {
+            return;
+        }
+        ocupar(true);
+        File elegido = archivo;
+        EnSegundoPlano.hacer(raiz, "No se pudo leer " + elegido.getName(), () -> {
+            List<FilaFactura> leidas = new ImportadorFacturas().leer(elegido);
+            return new Leido(leidas, contexto.facturacion.revisar(leidas));
+        }, leido -> {
+            filas = leido.filas();
+            revisiones = leido.revisiones();
+            resultados = Map.of();
+            archivoElegido.setText(elegido.getName());
+            archivoElegido.setToolTipText(elegido.getAbsolutePath());
+        }, () -> {
+            ocupar(false);
+            refrescar();
+        });
+    }
+
+    private record Leido(List<FilaFactura> filas, List<Revision> revisiones) {
+    }
+
+    private void refrescar() {
+        List<FilaVista> vistas = new ArrayList<>();
+        for (Revision revision : revisiones) {
+            vistas.add(new FilaVista(revision, resultados.get(revision.fila().filaHoja())));
+        }
+        modelo.filas(vistas);
+
+        long listas = revisiones.stream().filter(r -> r.estado() == Revision.Estado.LISTA).count();
+        long yaGeneradas = revisiones.stream().filter(r -> r.estado() == Revision.Estado.YA_GENERADA).count();
+        long errores = revisiones.stream().filter(Revision::esError).count();
+        long creadas = resultados.values().stream().filter(Facturacion.Resultado::generada).count();
+        long fallidas = resultados.size() - creadas;
+        if (archivo == null) {
+            resumen.setText("Aún no hay ningún archivo.");
+        } else if (resultados.isEmpty()) {
+            resumen.setText(revisiones.size() + " filas con importes  ·  " + listas + " listas  ·  " + yaGeneradas
+                    + " ya generadas  ·  " + errores + " con errores");
+        } else {
+            resumen.setText(revisiones.size() + " filas con importes  ·  " + creadas + " PDF creados ahora"
+                    + (fallidas > 0 ? "  ·  " + fallidas + " fallidas" : "")
+                    + "  ·  " + (revisiones.size() - resultados.size()) + " sin generar (ya generadas o con errores)");
+        }
+
+        int aGenerar = aGenerar();
+        generar.setText(aGenerar == 0 ? "Generar facturas"
+                : aGenerar == 1 ? "Generar 1 factura" : "Generar " + aGenerar + " facturas");
+        generar.setEnabled(!ocupado && aGenerar > 0);
+        vistaPrevia.setEnabled(!ocupado && revisiones.stream().anyMatch(r -> !r.esError()));
+        releer.setEnabled(!ocupado && archivo != null);
+        avisos(errores);
+    }
+
+    private int aGenerar() {
+        if (!resultados.isEmpty()) {
+            return 0;
+        }
+        return (int) revisiones.stream().filter(r -> r.seGenera(sustituir.isSelected())).count();
+    }
+
+    private void avisos(long errores) {
+        try {
+            Optional<Empresa> empresa = contexto.empresas.obtener();
+            if (empresa.isEmpty() || !empresa.get().estaCompleta()) {
+                String faltan = empresa.map(e -> String.join(", ", e.datosQueFaltan())).orElse("todos");
+                Tema.avisar(franja, "Faltan datos de tu empresa (" + faltan + "). Complétalos en «Mi empresa»: "
+                        + "sin ellos no se puede generar ninguna factura.", Tema.FONDO_ERROR, Tema.TEXTO_ERROR);
+                return;
+            }
+        } catch (SQLException e) {
+            Tema.avisar(franja, "No se puede leer la base de datos: " + e.getMessage(), Tema.FONDO_ERROR,
+                    Tema.TEXTO_ERROR);
+            return;
+        }
+        long sinCliente = revisiones.stream().filter(r -> r.mensaje().equals("Cliente no encontrado")).count();
+        if (sinCliente > 0) {
+            Tema.avisar(franja, sinCliente + (sinCliente == 1 ? " fila tiene" : " filas tienen")
+                    + " un cliente que no está dado de alta, o cuyo nombre no coincide entero con el nombre "
+                    + "comercial o la razón social. Dalo de alta en «Clientes» y vuelve aquí: se revisa solo.",
+                    Tema.FONDO_AVISO, Tema.TEXTO_AVISO);
+        } else if (errores > 0) {
+            Tema.avisar(franja, "Las filas en rojo no se generarán: la columna Estado dice por qué.",
+                    Tema.FONDO_AVISO, Tema.TEXTO_AVISO);
+        } else {
+            Tema.avisar(franja, null, null, null);
+        }
+    }
+
+    // ---- opciones ------------------------------------------------------------
+
+    static Optional<LocalDate> leerFecha(String texto) {
+        String limpio = texto == null ? "" : texto.trim();
+        for (DateTimeFormatter formato : FORMATOS_FECHA) {
+            try {
+                return Optional.of(LocalDate.parse(limpio, formato));
+            } catch (DateTimeParseException ignorada) {
+                // Se prueba el siguiente formato.
+            }
+        }
+        return Optional.empty();
+    }
+
+    // ---- vista previa y generar ----------------------------------------------
+
+    private void vistaPrevia(int filaSeleccionada) {
+        try {
+            Optional<Empresa> empresa = contexto.empresas.obtener();
+            if (empresa.isEmpty() || !empresa.get().estaCompleta()) {
+                Avisos.atencion(raiz, "Antes completa los datos de tu empresa en «Mi empresa».");
+                return;
+            }
+            LocalDate dia = leerFecha(fecha.getText()).orElse(LocalDate.now());
+            FormaPago forma = (FormaPago) formaPago.getSelectedItem();
+            List<DatosFactura> facturas = new ArrayList<>();
+            Map<Integer, Integer> posicion = new HashMap<>();
+            for (int i = 0; i < revisiones.size(); i++) {
+                Revision revision = revisiones.get(i);
+                if (!revision.esError()) {
+                    posicion.put(i, facturas.size());
+                    facturas.add(DatosFactura.desde(revision.fila(), revision.cliente(), dia, forma));
+                }
+            }
+            if (facturas.isEmpty()) {
+                Avisos.info(raiz, "No hay ninguna fila lista para ver.");
+                return;
+            }
+            int inicial = 0;
+            if (filaSeleccionada >= 0) {
+                Revision elegida = modelo.fila(tabla.convertRowIndexToModel(filaSeleccionada)).revision();
+                inicial = posicion.getOrDefault(revisiones.indexOf(elegida), 0);
+            }
+            new VistaPrevia(SwingUtilities.getWindowAncestor(raiz), contexto.facturacion.generador(),
+                    empresa.get(), facturas, inicial).setVisible(true);
+        } catch (Exception e) {
+            Avisos.error(raiz, "No se pudo preparar la vista previa.", e);
+        }
+    }
+
+    private void generar() {
+        Optional<LocalDate> dia = leerFecha(fecha.getText());
+        if (dia.isEmpty()) {
+            Avisos.atencion(raiz, "La fecha tiene que ser como 25/01/2024.");
+            fecha.requestFocus();
+            return;
+        }
+        int cuantas = aGenerar();
+        Path destino = contexto.ajustes.carpetaFacturas();
+        FormaPago forma = (FormaPago) formaPago.getSelectedItem();
+        String pregunta = "Se van a generar " + cuantas + (cuantas == 1 ? " factura" : " facturas")
+                + " con fecha " + dia.get().format(ModeloTabla.FECHA) + " y forma de pago «" + forma + "».\n"
+                + "Se guardarán en " + destino + ".";
+        if (!Avisos.confirmarSeguir(raiz, pregunta, "Generar")) {
+            return;
+        }
+
+        ocupar(true);
+        progreso.setVisible(true);
+        progreso.setValue(0);
+        progreso.setMaximum(Math.max(1, cuantas));
+        progreso.setString("0 de " + cuantas);
+        List<FilaFactura> aMandar = filas;
+        boolean conSustitucion = sustituir.isSelected();
+        EnSegundoPlano.hacer(raiz, "No se pudieron generar las facturas.",
+                () -> contexto.facturacion.generar(aMandar, dia.get(), forma, destino, conSustitucion,
+                        (hechas, total) -> SwingUtilities.invokeLater(() -> {
+                            progreso.setMaximum(Math.max(1, total));
+                            progreso.setValue(hechas);
+                            progreso.setString(hechas + " de " + total);
+                        })),
+                hechos -> terminar(hechos, destino),
+                () -> {
+                    ocupar(false);
+                    refrescar();
+                });
+    }
+
+    private void terminar(List<Facturacion.Resultado> hechos, Path destino) {
+        Map<Integer, Facturacion.Resultado> porFila = new HashMap<>();
+        List<Revision> nuevas = new ArrayList<>();
+        for (Facturacion.Resultado resultado : hechos) {
+            nuevas.add(resultado.revision());
+            if (resultado.generada() || resultado.revision().seGenera(sustituir.isSelected())) {
+                porFila.put(resultado.revision().fila().filaHoja(), resultado);
+            }
+        }
+        revisiones = nuevas;
+        resultados = porFila;
+
+        long creadas = hechos.stream().filter(Facturacion.Resultado::generada).count();
+        long fallidas = porFila.size() - creadas;
+        String mensaje = creadas == 1 ? "Se ha creado 1 factura" : "Se han creado " + creadas + " facturas";
+        mensaje += " en\n" + destino + ".";
+        if (fallidas > 0) {
+            mensaje += "\n\n" + fallidas + (fallidas == 1 ? " no se ha podido crear" : " no se han podido crear")
+                    + ": la columna Estado dice por qué.";
+        }
+        if (fallidas > 0) {
+            Avisos.atencion(raiz, mensaje);
+        } else {
+            Avisos.info(raiz, mensaje);
+        }
+        if (creadas > 0 && contexto.ajustes.abrirCarpetaAlTerminar()) {
+            Avisos.abrir(raiz, destino);
+        }
+    }
+
+    private void ocupar(boolean siNo) {
+        ocupado = siNo;
+        elegir.setEnabled(!siNo);
+        releer.setEnabled(!siNo && archivo != null);
+        carpeta.setEnabled(!siNo);
+        generar.setEnabled(!siNo);
+        vistaPrevia.setEnabled(!siNo);
+        if (!siNo) {
+            progreso.setVisible(false);
+        }
+    }
+}

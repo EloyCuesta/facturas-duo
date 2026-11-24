@@ -1,0 +1,40 @@
+name: Build Windows EXE
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: facturas-swing
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Build con Maven (jar + exe)
+        run: mvn clean package jpackage:jpackage
+
+      - name: Subir como artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FacturasSwing-installer
+          path: facturas-swing/target/dist/*.exe
+
+      - name: Publicar en Release (si es un tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: facturas-swing/target/dist/*.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

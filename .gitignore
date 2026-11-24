@@ -1,0 +1,8 @@
+﻿facturas-swing/target/
+*.class
+*.jar
+
+# Facturas generadas: llevan datos reales de clientes y no deben subirse nunca.
+facturas_generadas/
+*.pdf.tmp
+*.pdf.anterior

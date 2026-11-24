@@ -1,0 +1,78 @@
+# Cambios de la versión 2.0.0
+
+Una reforma completa del código conservando lo que hace peculiar a la app: la
+plantilla vintage con sus coordenadas exactas, los importes copiados sin calcular, el
+concepto que sale del cliente, la hoja `ejemplo`, la lectura de `.ods` sin librerías,
+MySQL y el instalador `.exe`. Las reglas están explicadas en el [README](README.md).
+
+## Lo que cambia para quien la usa
+
+- **Una sola pantalla para facturar.** «Importar», «Validar» y «Generar» eran tres
+  pasos y dos pantallas; ahora se elige el archivo y al momento cada fila sale en verde,
+  amarillo o rojo con su motivo. Al volver de dar de alta un cliente se revisa sola.
+- **La vista previa es el PDF de verdad.** Antes era una imitación aparte que no
+  coincidía (por ejemplo, decía «Limpieza de cristales» a una comunidad). Ahora dibuja
+  la misma plantilla que el PDF, con flechas para pasar de una factura a otra.
+- **No se duplican facturas.** Antes, generar otra vez el mismo número añadía otra fila
+  al historial y sobrescribía el PDF con la fecha nueva. Ahora los números que ya están
+  en el historial no se tocan, salvo que se marque «Volver a generar también las que
+  ya están en el historial», y entonces se sustituyen.
+- **«Regenerar» funciona** (antes solo mostraba un mensaje): rehace el PDF de una factura
+  del historial con los datos actuales del cliente, manteniendo número, fecha e importes.
+  Para eso se guarda la forma de pago (columna nueva `facturas.forma_pago`, que se añade
+  sola; las facturas antiguas preguntan cuál usar).
+- **Editar un cliente ya no borra su razón social.** El diálogo tenía un solo campo
+  «Nombre / razón social» y lo copiaba en los dos: al editar un comercio importado
+  («El salón vintage» / «Ana Pérez») la factura pasaba a decir «Nombre: El | salón
+  vintage» y la hoja del mes dejaba de encontrarlo. Ahora son dos campos.
+- **Ajustes que se guardan.** La pantalla de configuración tenía campos que no hacían
+  nada (IVA, formato de número, plantilla, abrir PDF) y la carpeta se olvidaba al cerrar.
+  Ahora guarda carpeta, forma de pago habitual y si abrir la carpeta al terminar, y
+  enseña la conexión y la letra que se está usando.
+- **Carpeta por defecto: `Documentos/Facturas`.** Antes era `facturas_generadas` dentro
+  de la carpeta desde la que se arrancaba; con el `.exe` instalado esa carpeta puede
+  ser la de Archivos de programa, donde no se puede escribir. Las facturas antiguas
+  siguen donde estaban (el historial guarda la ruta completa).
+- **PDF de ~180 KB en vez de ~1 MB.** El logo se metía entero (1254×1254) en cada
+  factura; ahora se reduce a lo que se necesita para imprimirlo bien y se prepara una
+  sola vez por tanda.
+- **Si MySQL no está en marcha**, un aviso claro con «Reintentar» al arrancar, en vez
+  de un error por cada pantalla.
+- **Textos con tildes** en toda la interfaz, mensajes que dicen qué hacer, búsquedas al
+  escribir, doble clic para editar o abrir, y totales en el historial.
+- La URL por defecto añade `allowPublicKeyRetrieval=true` (MySQL 8 sin SSL lo necesita)
+  y `createDatabaseIfNotExist=true` (crea `facturas_app` la primera vez).
+
+## Lo que cambia por dentro
+
+- **Una sola validación** (`dominio/Revisor`). Antes había dos con reglas distintas: la
+  pantalla pedía NIF y dirección al cliente y la generación no.
+- **Reglas en un sitio** (`dominio/Reglas`): concepto, NIF, nombre fiscal, búsqueda de
+  cliente, formato de euros. Antes estaban copiadas en cinco clases con diferencias.
+- **Guardar es todo o nada.** El PDF se escribe en un temporal, el anterior se aparta y,
+  si la base de datos falla, se quita el nuevo y vuelve el anterior. Si el PDF está
+  abierto en Windows, se avisa sin haber cambiado nada.
+- **Importes de celdas numéricas**: se lee el valor real, no el texto que muestra Excel
+  (un formato sin decimales recortaba los céntimos). Se sigue entendiendo «21,03 €»
+  escrito como texto.
+- **Fechas sin desfase** de zona horaria al guardar en MySQL.
+- **Letra en Linux**: Carlito (mismas medidas que Calibri) en vez de Caladea (que imita
+  a Cambria y descuadraba los subrayados). En Windows no cambia nada.
+- **El `.ods` se lee sin resolver entidades externas** del XML.
+- **El esquema vive en un solo sitio** (`schema.sql`), que la app aplica al arrancar.
+- **El instalador solo lleva el jar.** jpackage recibía toda la carpeta `target`
+  (clases, informes de tests y los PDF de prueba).
+- **Fuera el código muerto**: el renderizador antiguo, `PanelFacturas`, unas 300 líneas
+  de lectura de CSV que nunca se ejecutaban, `PdfFacturaVintageNotas` y varios métodos sin uso.
+- **50 tests** (antes 10), con datos inventados. Los de MySQL crean y borran su propia
+  base `facturas_test_*` y se saltan si no hay servidor configurado.
+- `.gitignore`: `facturas_generadas/` y los temporales de PDF, para que no se vuelvan a
+  subir facturas.
+
+## Lo que no se ha podido comprobar
+
+- El `.exe` no se ha generado: necesita Windows. Se ha probado el mismo empaquetado como
+  imagen de aplicación en Linux y arranca.
+- Con Calibri de verdad (en Linux se ha usado Carlito, que tiene las mismas medidas).
+- Contra la base de datos real con las facturas de antes: la actualización del esquema
+  se ha probado con una base creada como la de la primera versión.
