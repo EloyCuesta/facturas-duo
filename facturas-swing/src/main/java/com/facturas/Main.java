@@ -1,7 +1,9 @@
 package com.facturas;
 
 import com.facturas.datos.BaseDatos;
+import com.facturas.datos.Carpetas;
 import com.facturas.servicio.Ajustes;
+import com.facturas.servicio.CopiasSeguridad;
 import com.facturas.vista.Arranque;
 import com.facturas.vista.VentanaPrincipal;
 
@@ -12,12 +14,14 @@ public class Main {
         SwingUtilities.invokeLater(() -> {
             Arranque.prepararAspecto();
             Ajustes ajustes = new Ajustes();
-            BaseDatos db = new BaseDatos(BaseDatos.Configuracion.desdeEntorno(ajustes.conexion().orElse(null)));
-            if (!Arranque.conectar(db, ajustes)) {
+            ajustes.borrarConexionAntigua();
+            BaseDatos db = new BaseDatos(Carpetas.datos());
+            CopiasSeguridad copias = new CopiasSeguridad(db, Carpetas.copias());
+            if (!Arranque.abrir(db, copias)) {
                 System.exit(0);
                 return;
             }
-            new VentanaPrincipal(db, ajustes).setVisible(true);
+            new VentanaPrincipal(db, ajustes, copias).setVisible(true);
         });
     }
 }

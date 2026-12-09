@@ -7,7 +7,7 @@
     <groupId>com.facturas</groupId>
     <artifactId>facturas-swing</artifactId>
     <!-- Numérica (x.y.z): jpackage la usa como versión del instalador. -->
-    <version>2.1.0</version>
+    <version>3.0.0</version>
     <name>Facturas Dúo</name>
 
     <properties>
@@ -18,10 +18,11 @@
     </properties>
 
     <dependencies>
+        <!-- Base de datos dentro del propio programa: un archivo, sin servidor que instalar. -->
         <dependency>
-            <groupId>com.mysql</groupId>
-            <artifactId>mysql-connector-j</artifactId>
-            <version>8.4.0</version>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.3.232</version>
         </dependency>
 
         <dependency>
@@ -119,15 +120,25 @@
                 </executions>
             </plugin>
 
-            <!-- Empaqueta el jar en un instalador EXE independiente -->
+            <!--
+                Empaqueta el jar en un instalador EXE que lo trae todo: Java y la base de
+                datos van dentro, no hay que instalar nada más. Necesita WiX 3 en el equipo
+                que lo genera (el CI lo instala).
+                - Sin tilde en el nombre: WiX y algunas rutas de Windows se llevan mal con ella.
+                - Por usuario: se instala sin pedir permisos de administrador.
+                - upgradeUuid fijo: cada versión nueva sustituye a la anterior. Los datos
+                  están en %APPDATA%\Facturas Duo, fuera del programa, y no se tocan.
+            -->
             <plugin>
                 <groupId>org.panteleyev</groupId>
                 <artifactId>jpackage-maven-plugin</artifactId>
                 <version>1.6.5</version>
                 <configuration>
-                    <name>FacturasSwing</name>
+                    <name>Facturas Duo</name>
                     <appVersion>${project.version}</appVersion>
-                    <vendor>Facturas</vendor>
+                    <vendor>Facturas Duo</vendor>
+                    <description>Clientes, Excel del mes y facturas en PDF</description>
+                    <icon>${project.basedir}/src/main/jpackage/facturas.ico</icon>
                     <destination>target/dist</destination>
                     <input>${project.build.directory}/jpackage</input>
                     <mainJar>facturas-swing.jar</mainJar>
@@ -136,7 +147,10 @@
                     <winConsole>false</winConsole>
                     <winDirChooser>true</winDirChooser>
                     <winMenu>true</winMenu>
+                    <winMenuGroup>Facturas Duo</winMenuGroup>
                     <winShortcut>true</winShortcut>
+                    <winPerUserInstall>true</winPerUserInstall>
+                    <winUpgradeUuid>9a213842-c1e0-4fe8-a03f-4ab18d34c4be</winUpgradeUuid>
                 </configuration>
             </plugin>
         </plugins>

@@ -2,6 +2,7 @@ package com.facturas.vista;
 
 import com.facturas.datos.BaseDatos;
 import com.facturas.servicio.Ajustes;
+import com.facturas.servicio.CopiasSeguridad;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -13,6 +14,10 @@ import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.GridLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.io.IOException;
+import java.sql.SQLException;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -23,15 +28,23 @@ public final class VentanaPrincipal extends JFrame {
     private final Map<Pantalla.Nombre, Pantalla> pantallas = new EnumMap<>(Pantalla.Nombre.class);
     private final Map<Pantalla.Nombre, JButton> botones = new EnumMap<>(Pantalla.Nombre.class);
 
-    public VentanaPrincipal(BaseDatos db, Ajustes ajustes) {
+    private final Contexto contexto;
+
+    public VentanaPrincipal(BaseDatos db, Ajustes ajustes, CopiasSeguridad copias) {
         super("Facturas Dúo");
-        Contexto contexto = new Contexto(db, ajustes);
+        contexto = new Contexto(db, ajustes, copias);
         contexto.navegador(this::mostrar);
 
         setSize(1180, 760);
         setMinimumSize(new Dimension(960, 620));
         setLocationRelativeTo(null);
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent evento) {
+                cerrar();
+            }
+        });
 
         pantallas.put(Pantalla.Nombre.INICIO, new PantallaInicio(contexto));
         pantallas.put(Pantalla.Nombre.FACTURAR, new PantallaFacturar(contexto));
@@ -84,6 +97,26 @@ public final class VentanaPrincipal extends JFrame {
         pie.setBorder(BorderFactory.createEmptyBorder(0, 16, 14, 14));
         menu.add(pie, BorderLayout.SOUTH);
         return menu;
+    }
+
+    /**
+     * Al cerrar se hace la copia automática (solo si algo cambió desde la última)
+     * y se cierra la base. Si la copia falla, se pregunta antes de salir.
+     */
+    private void cerrar() {
+        try {
+            contexto.copias.automatica();
+        } catch (SQLException | IOException | RuntimeException e) {
+            e.printStackTrace();
+            if (!Avisos.confirmarSeguir(this, "No se pudo hacer la copia de seguridad automática:\n"
+                    + Avisos.explicar(e) + "\n\nLos datos están guardados igualmente. ¿Cerrar la aplicación?",
+                    "Cerrar")) {
+                return;
+            }
+        }
+        contexto.db.cerrar();
+        dispose();
+        System.exit(0);
     }
 
     private void mostrar(Pantalla.Nombre nombre) {

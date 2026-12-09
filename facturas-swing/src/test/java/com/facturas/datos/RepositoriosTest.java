@@ -29,31 +29,9 @@ class RepositoriosTest extends BaseDePrueba {
     @Test
     void elEsquemaSeCreaYSePuedeRepetir() throws Exception {
         db.prepararEsquema();
-        new BaseDatos(db.configuracion()).prepararEsquema();
         assertEquals(0, new ClienteRepositorio(db).contar());
         assertEquals(0, new FacturaRepositorio(db).contar());
-        assertEquals(List.of("clientes", "empresa", "facturas"), tablas());
-    }
-
-    @Test
-    void actualizaUnaBaseDeLaPrimeraVersion() throws Exception {
-        try (Connection conexion = directa(); Statement sentencia = conexion.createStatement()) {
-            sentencia.execute("CREATE TABLE clientes (id INT AUTO_INCREMENT PRIMARY KEY, nombre VARCHAR(120) NOT NULL,"
-                    + " nif VARCHAR(20) NOT NULL UNIQUE)");
-            sentencia.execute("CREATE TABLE empresa (id INT AUTO_INCREMENT PRIMARY KEY, nombre VARCHAR(160) NOT NULL,"
-                    + " nif VARCHAR(20) NOT NULL)");
-            sentencia.execute("CREATE TABLE facturas (id INT AUTO_INCREMENT PRIMARY KEY, numero VARCHAR(80) NOT NULL)");
-            sentencia.execute("INSERT INTO clientes (nombre, nif) VALUES ('Bar Viejo', 'B1')");
-        }
-
-        db.prepararEsquema();
-
-        Cliente viejo = new ClienteRepositorio(db).todos().get(0);
-        assertEquals("Bar Viejo", viejo.nombreComercial());
-        assertEquals("", viejo.razonSocial());
-        FacturaRepositorio facturas = new FacturaRepositorio(db);
-        db.enTransaccion(c -> facturas.sustituir(c, factura("1", viejo)));
-        assertEquals(FormaPago.METALICO, facturas.buscar("", "", "").get(0).formaPago());
+        assertEquals(Optional.empty(), new FacturaRepositorio(db).ultimoNumero());
     }
 
     @Test
@@ -121,6 +99,23 @@ class RepositoriosTest extends BaseDePrueba {
     }
 
     @Test
+    void elUltimoNumeroSoloMiraLosQueSonCifras() throws Exception {
+        Cliente cliente = new ClienteRepositorio(db).guardar(Ejemplos.comercio().conId(0));
+        FacturaRepositorio facturas = new FacturaRepositorio(db);
+        for (String numero : List.of("9", "1000", "A-2000", "2024/15", "999")) {
+            db.enTransaccion(c -> facturas.sustituir(c, factura(numero, cliente)));
+        }
+        assertEquals(Optional.of(1000L), facturas.ultimoNumero(), "1000 es mayor que 999 aunque como texto no");
+    }
+
+    @Test
+    void elNifRepetidoNoDistingueMayusculas() throws Exception {
+        ClienteRepositorio clientes = new ClienteRepositorio(db);
+        clientes.guardar(new Cliente(0, "Bar Uno", "", "b1", "", "", "", "", ""));
+        assertThrows(DatoRepetido.class, () -> clientes.guardar(new Cliente(0, "Bar Dos", "", "B1", "", "", "", "", "")));
+    }
+
+    @Test
     void buscaPorClienteNumeroYFecha() throws Exception {
         Cliente cliente = new ClienteRepositorio(db).guardar(Ejemplos.comercio().conId(0));
         FacturaRepositorio facturas = new FacturaRepositorio(db);
@@ -130,8 +125,23 @@ class RepositoriosTest extends BaseDePrueba {
         assertEquals(1, facturas.buscar("", "69", "").size());
         assertEquals(1, facturas.buscar("", "", "25/01/2024").size());
         assertEquals(1, facturas.buscar("", "", "2024-01").size());
+        assertEquals(1, facturas.buscar("", "", "/01/2024").size());
+        assertEquals(1, facturas.buscar("", "", "2024-01-25").size());
+        assertEquals(0, facturas.buscar("", "", "26/01/2024").size());
         assertEquals(0, facturas.buscar("", "", "%").size(), "un % se busca como texto");
+        assertEquals(0, facturas.buscar("", "_", "").size(), "un _ se busca como texto");
+        assertEquals(1, facturas.buscar("PRUEBA", "", "").size(), "sin distinguir mayúsculas");
         assertEquals(0, facturas.buscar("otro", "", "").size());
+    }
+
+    @Test
+    void buscaTextosConPorcentajeYGuionBajo() throws Exception {
+        Cliente cliente = new ClienteRepositorio(db).guardar(Ejemplos.comercio().conId(0));
+        FacturaRepositorio facturas = new FacturaRepositorio(db);
+        db.enTransaccion(c -> facturas.sustituir(c, factura("A_1", cliente)));
+        db.enTransaccion(c -> facturas.sustituir(c, factura("AB1", cliente)));
+        assertEquals(1, facturas.buscar("", "a_1", "").size());
+        assertEquals(2, facturas.buscar("", "1", "").size());
     }
 
     @Test
@@ -166,16 +176,5 @@ class RepositoriosTest extends BaseDePrueba {
     private static FacturaGuardada factura(String numero, Cliente cliente) {
         DatosFactura datos = Ejemplos.factura(numero, cliente, "21.03", "4.42", "25.45", FormaPago.METALICO);
         return FacturaGuardada.nueva(datos, Path.of("factura_" + numero + ".pdf"));
-    }
-
-    private List<String> tablas() throws Exception {
-        try (Connection conexion = directa(); Statement s = conexion.createStatement();
-             ResultSet filas = s.executeQuery("SHOW TABLES")) {
-            List<String> nombres = new java.util.ArrayList<>();
-            while (filas.next()) {
-                nombres.add(filas.getString(1));
-            }
-            return nombres;
-        }
     }
 }

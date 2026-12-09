@@ -4,7 +4,6 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JPasswordField;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
@@ -144,7 +143,7 @@ final class Tema {
         return franja;
     }
 
-    /** Un texto cualquiera (una ruta, un mensaje de MySQL) dentro de una etiqueta con HTML. */
+    /** Un texto cualquiera (una ruta, un mensaje de error) dentro de una etiqueta con HTML. */
     static String html(String texto) {
         return texto == null ? "" : texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
@@ -167,12 +166,6 @@ final class Tema {
 
     static JTextField campo(int columnas) {
         JTextField campo = new JTextField(columnas);
-        campo.setBorder(bordeCampo());
-        return campo;
-    }
-
-    static JPasswordField contrasena(int columnas) {
-        JPasswordField campo = new JPasswordField(columnas);
         campo.setBorder(bordeCampo());
         return campo;
     }

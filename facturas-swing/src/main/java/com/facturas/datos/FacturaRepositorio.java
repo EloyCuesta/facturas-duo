@@ -22,6 +22,8 @@ import java.util.Set;
 public final class FacturaRepositorio {
     private static final String COLUMNAS = "id, numero, fecha, cliente_id, cliente_nombre, concepto,"
             + " base_imponible, iva, total, pdf_path, forma_pago, created_at";
+    /** {@link #patron(String)} escapa % y _ con la barra invertida. */
+    private static final String ESCAPE = " ESCAPE '\\'";
 
     private final BaseDatos db;
 
@@ -37,15 +39,16 @@ public final class FacturaRepositorio {
         StringBuilder sql = new StringBuilder("SELECT " + COLUMNAS + " FROM facturas WHERE 1 = 1");
         List<String> parametros = new ArrayList<>();
         if (cliente != null && !cliente.isBlank()) {
-            sql.append(" AND LOWER(cliente_nombre) LIKE ?");
+            sql.append(" AND LOWER(cliente_nombre) LIKE ?" + ESCAPE);
             parametros.add(patron(cliente));
         }
         if (numero != null && !numero.isBlank()) {
-            sql.append(" AND LOWER(numero) LIKE ?");
+            sql.append(" AND LOWER(numero) LIKE ?" + ESCAPE);
             parametros.add(patron(numero));
         }
         if (fecha != null && !fecha.isBlank()) {
-            sql.append(" AND (DATE_FORMAT(fecha, '%d/%m/%Y') LIKE ? OR CAST(fecha AS CHAR) LIKE ?)");
+            sql.append(" AND (FORMATDATETIME(fecha, 'dd/MM/yyyy') LIKE ?" + ESCAPE
+                    + " OR CAST(fecha AS VARCHAR) LIKE ?" + ESCAPE + ")");
             parametros.add(patron(fecha));
             parametros.add(patron(fecha));
         }
@@ -78,18 +81,19 @@ public final class FacturaRepositorio {
         }
     }
 
-    /** El número más alto del historial, para saber por dónde seguir. */
+    /** El número más alto del historial (de los que son solo cifras), para saber por dónde seguir. */
     public Optional<Long> ultimoNumero() throws SQLException {
-        try (Connection conexion = db.conexion();
-             Statement sentencia = conexion.createStatement();
-             ResultSet fila = sentencia.executeQuery(
-                     "SELECT MAX(CAST(numero AS UNSIGNED)) FROM facturas WHERE numero REGEXP '^[0-9]+$'")) {
-            if (fila.next()) {
-                long numero = fila.getLong(1);
-                return fila.wasNull() ? Optional.empty() : Optional.of(numero);
+        Optional<Long> mayor = Optional.empty();
+        for (String numero : numeros()) {
+            if (!numero.matches("[0-9]{1,18}")) {
+                continue;
             }
-            return Optional.empty();
+            long valor = Long.parseLong(numero);
+            if (mayor.isEmpty() || valor > mayor.get()) {
+                mayor = Optional.of(valor);
+            }
         }
+        return mayor;
     }
 
     public int contar() throws SQLException {

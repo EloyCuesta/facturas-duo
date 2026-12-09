@@ -55,8 +55,7 @@ final class Avisos {
             return e.getMessage();
         }
         if (e instanceof SQLException) {
-            return "La base de datos ha respondido: " + e.getMessage()
-                    + "\n¿Está MySQL en marcha? Puedes comprobarlo en Ajustes.";
+            return "Error en los datos guardados: " + e.getMessage();
         }
         String mensaje = e.getMessage();
         return mensaje == null || mensaje.isBlank() ? e.getClass().getSimpleName() : mensaje;
