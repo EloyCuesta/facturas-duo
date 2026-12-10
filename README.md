@@ -13,16 +13,31 @@ Los cambios respecto a la primera versión están en [CAMBIOS.md](CAMBIOS.md).
 
 1. **Mi empresa**: tus datos y el logo. Todo sale en la cabecera; sin ellos no se genera nada.
    «Ver cómo queda una factura» enseña una de prueba.
-2. **Clientes**: da de alta los nuevos, a mano o con «Importar desde Excel…».
+2. **Clientes**: da de alta los nuevos, a mano o con «Importar desde Excel…». Antes de
+   guardar se enseña qué pasará con cada fila (nuevo, qué cambia, qué no se importa y
+   qué conviene revisar). Si el Excel del mes trae también las hojas de clientes, se
+   pueden importar desde Facturar con «Importar clientes del archivo».
 3. **Facturar el mes**: elige el Excel u `.ods`. Al momento ves cada fila en verde
    (lista), amarillo (ya generada) o rojo (con el motivo). Elige fecha y forma de pago,
    mira la vista previa (doble clic en una fila) y pulsa «Generar N facturas». Si el
    archivo del logo ya no está donde se eligió, un aviso amarillo lo dice: las facturas
-   saldrían sin logo.
+   saldrían sin logo. Si en la carpeta ya hay un `factura_<número>.pdf` que no está en el
+   historial (por ejemplo, de antes de la 3.0), no se pisa salvo que se marque «Volver a
+   generar…». Al terminar se hace una copia de seguridad.
 4. **Facturas generadas**: el historial. Abrir el PDF, abrir la carpeta, regenerar un PDF
    tras corregir un cliente, o quitarlo del historial.
 
 ## Las hojas de cálculo
+
+En la app, el botón **«Formato de las hojas»** (en Facturar y en Clientes) explica todo
+esto y guarda una **plantilla de Excel** con las tres hojas, sus columnas, una fila de
+ejemplo y una hoja de instrucciones. Las columnas se definen en un solo sitio
+(`importacion/Formato.java`): la ayuda, la plantilla y los avisos salen de ahí.
+
+Cuenta la **posición** de la columna, no su título. Por eso, si el título de una columna
+clave no es el esperado (IVA en D, Total en F, NIF en D de `comercios` o en B de
+`sociedades`), la app avisa de que seguramente se ha insertado o movido una columna. Si
+no encuentra la hoja, dice qué hojas tiene el archivo.
 
 **Facturas del mes** — se lee una sola hoja de un `.xlsx`, `.xls` u `.ods` (un CSV se
 rechaza): la que se llame `ejemplo` o, si no hay, la que tenga una cabecera con «Nº» y
@@ -56,7 +71,20 @@ la hoja, que suma los valores sin redondear.
   «39509 Cabrojo (Cantabria)» o «28669 Boadilla del Monte, Madrid»: el código postal
   son las 5 cifras y el resto la localidad.
 
-Si el NIF ya existe (sin contar guiones ni espacios), el cliente se actualiza con lo de la hoja.
+Al importar clientes (`dominio/ComprobacionClientes.java`):
+
+- Si el NIF ya existe (sin contar guiones ni espacios), el cliente se actualiza con lo de
+  la hoja, pero **una celda vacía no borra** lo que ya tenía (un email escrito a mano, por ejemplo).
+- Si dos filas tienen el mismo NIF, se importa la primera y la otra se señala.
+- Se avisa, sin impedir importar, de: NIF cuya letra o dígito de control no cuadra (DNI,
+  NIE y CIF), cliente sin dirección (no se le podrá facturar), código postal que no tiene
+  5 cifras, email sin forma de email, y **dos clientes que se llamarían igual** en la hoja
+  del mes (dos locales del mismo dueño pueden compartir razón social: eso no se avisa).
+- Las filas sin nombre o sin NIF se listan con su hoja y su fila.
+
+En Facturar, si un cliente no se encuentra pero está en las hojas de clientes del mismo
+archivo, la fila lo dice («está en la hoja «comercios», fila 12, sin importar»). Si dos
+clientes se llaman igual, la fila dice sus NIF.
 
 ## Reglas que la app respeta a propósito
 
@@ -120,7 +148,8 @@ datos, por ejemplo para llevar la app en un USB o para hacer pruebas.
 
 ## Copias de seguridad
 
-- **Automáticas:** al cerrar la app se hace una copia si algo cambió desde la última, en
+- **Automáticas:** al cerrar la app y después de generar facturas se hace una copia si algo
+  cambió desde la última, en
   `Documentos\Facturas\Copias` (`facturas-AAAA-MM-DD_HHMMSS.zip`). Se guardan las 10 últimas.
 - **A mano:** Ajustes → «Hacer copia…» guarda un `.zip` donde elijas. Llévalo de vez en
   cuando a un USB o a la nube: las automáticas están en el mismo equipo.

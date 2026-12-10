@@ -5,7 +5,11 @@ import com.facturas.dominio.Empresa;
 import com.facturas.dominio.FilaFactura;
 import com.facturas.dominio.FormaPago;
 import com.facturas.dominio.Revision;
+import com.facturas.dominio.ClienteLeido;
+import com.facturas.dominio.ComprobacionClientes;
+import com.facturas.importacion.ImportadorClientes;
 import com.facturas.importacion.ImportadorFacturas;
+import com.facturas.importacion.LectorHojas;
 import com.facturas.pdf.Logo;
 import com.facturas.servicio.Facturacion;
 
@@ -75,6 +79,8 @@ final class PantallaFacturar implements Pantalla {
     private final JLabel archivoElegido = Tema.seccion("Ningún archivo elegido");
     private final JButton elegir = Tema.primario("Elegir el Excel del mes…");
     private final JButton releer = Tema.secundario("Volver a leer");
+    private final JButton formato = Tema.secundario("Formato de las hojas");
+    private final JButton importarClientes = Tema.secundario("Importar clientes del archivo…");
     private final JLabel franja = Tema.franja();
     private final ModeloTabla<FilaVista> modelo = new ModeloTabla<FilaVista>()
             .columna("Fila", Integer.class, f -> f.revision().fila().filaHoja(), 40)
@@ -101,6 +107,11 @@ final class PantallaFacturar implements Pantalla {
     private File archivo;
     private List<FilaFactura> filas = List.of();
     private List<Revision> revisiones = List.of();
+    /** Las hojas de clientes del mismo Excel, o null si no las trae. */
+    private ImportadorClientes.ClientesLeidos clientesArchivo;
+    /** Clientes del archivo que se crearían o cambiarían al importarlos. */
+    private long clientesPendientes;
+    private List<String> avisosFormato = List.of();
     private Map<Integer, Facturacion.Resultado> resultados = Map.of();
     private boolean ocupado;
 
@@ -109,13 +120,13 @@ final class PantallaFacturar implements Pantalla {
         this.carpeta = new SelectorCarpeta(contexto.ajustes, false);
         raiz.add(Tema.cabecera("Facturar el mes",
                 "Elige el Excel u .ods del mes. Se lee la hoja de facturas («ejemplo» o la de «Nº» y «Cliente») "
-                        + "y se revisa cada fila antes de generar."),
+                        + "y se revisa cada fila antes de generar. Si trae hojas de clientes, se comprueban también."),
                 BorderLayout.NORTH);
 
         JPanel archivoPanel = Tema.tarjeta();
         archivoPanel.setLayout(new BorderLayout(12, 0));
         archivoPanel.add(archivoElegido, BorderLayout.CENTER);
-        archivoPanel.add(Tema.fila(FlowLayout.RIGHT, releer, elegir), BorderLayout.EAST);
+        archivoPanel.add(Tema.fila(FlowLayout.RIGHT, formato, importarClientes, releer, elegir), BorderLayout.EAST);
 
         JPanel arriba = new JPanel(new BorderLayout(0, 10));
         arriba.setOpaque(false);
@@ -141,6 +152,12 @@ final class PantallaFacturar implements Pantalla {
 
         elegir.addActionListener(evento -> elegirArchivo());
         releer.addActionListener(evento -> leerYRevisar());
+        formato.addActionListener(evento -> DialogoFormato.mostrar(raiz, contexto.ajustes));
+        formato.setToolTipText("Qué columnas tiene que tener cada hoja, y una plantilla de Excel para descargar.");
+        importarClientes.addActionListener(evento -> importarClientesDelArchivo());
+        importarClientes.setToolTipText("Este Excel trae también las hojas «comercios» o «sociedades»: "
+                + "enseña qué cambiaría y, si se confirma, los da de alta o los actualiza.");
+        importarClientes.setVisible(false);
         sustituir.addActionListener(evento -> refrescar());
         vistaPrevia.addActionListener(evento -> vistaPrevia(tabla.getSelectedRow()));
         generar.addActionListener(evento -> generar());
@@ -193,13 +210,26 @@ final class PantallaFacturar implements Pantalla {
         }
         // Al volver de Clientes o de Mi empresa, la revisión tiene que verlo.
         try {
-            revisiones = contexto.facturacion.revisar(filas);
+            revisiones = contexto.facturacion.revisar(filas, delArchivo());
+            clientesPendientes = pendientes(clientesArchivo);
             resultados = Map.of();
             refrescar();
         } catch (SQLException e) {
             Tema.avisar(franja, "No se puede leer la base de datos: " + e.getMessage(), Tema.FONDO_ERROR,
                     Tema.TEXTO_ERROR);
         }
+    }
+
+    private List<ClienteLeido> delArchivo() {
+        return clientesArchivo == null ? List.of() : clientesArchivo.leidos();
+    }
+
+    private long pendientes(ImportadorClientes.ClientesLeidos leidos) throws SQLException {
+        if (leidos == null) {
+            return 0;
+        }
+        return contexto.clientes.comprobar(leidos.leidos()).stream()
+                .filter(ComprobacionClientes.Resultado::seGuarda).count();
     }
 
     // ---- elegir y revisar ----------------------------------------------------
@@ -229,13 +259,22 @@ final class PantallaFacturar implements Pantalla {
         ocupar(true);
         File elegido = archivo;
         EnSegundoPlano.hacer(raiz, "No se pudo leer " + elegido.getName(), () -> {
-            ImportadorFacturas.Leidas leidas = new ImportadorFacturas().leerConHoja(elegido);
-            return new Leido(leidas.hoja(), leidas.filas(), contexto.facturacion.revisar(leidas.filas()));
+            LectorHojas.Libro libro = ImportadorFacturas.abrir(elegido);
+            ImportadorFacturas.Leidas leidas = new ImportadorFacturas().leerConHoja(libro);
+            ImportadorClientes.ClientesLeidos clientes = ImportadorClientes.tieneClientes(libro)
+                    ? new ImportadorClientes().leer(libro) : null;
+            List<ClienteLeido> delArchivo = clientes == null ? List.of() : clientes.leidos();
+            return new Leido(leidas.hoja(), leidas.filas(), leidas.avisos(), clientes, pendientes(clientes),
+                    contexto.facturacion.revisar(leidas.filas(), delArchivo));
         }, leido -> {
             filas = leido.filas();
             revisiones = leido.revisiones();
+            avisosFormato = leido.avisos();
+            clientesArchivo = leido.clientes();
+            clientesPendientes = leido.pendientes();
             resultados = Map.of();
-            archivoElegido.setText(elegido.getName() + "  ·  hoja «" + leido.hoja() + "»");
+            archivoElegido.setText(elegido.getName() + "  ·  hoja «" + leido.hoja() + "»"
+                    + (leido.clientes() == null ? "" : "  ·  con hojas de clientes"));
             archivoElegido.setToolTipText(elegido.getAbsolutePath());
         }, () -> {
             ocupar(false);
@@ -243,7 +282,23 @@ final class PantallaFacturar implements Pantalla {
         });
     }
 
-    private record Leido(String hoja, List<FilaFactura> filas, List<Revision> revisiones) {
+    private record Leido(String hoja, List<FilaFactura> filas, List<String> avisos,
+                         ImportadorClientes.ClientesLeidos clientes, long pendientes, List<Revision> revisiones) {
+    }
+
+    /** Importa las hojas «comercios» y «sociedades» del Excel del mes y vuelve a revisar. */
+    private void importarClientesDelArchivo() {
+        if (clientesArchivo == null) {
+            return;
+        }
+        ImportadorClientes.ClientesLeidos leidos = clientesArchivo;
+        String nombre = archivo.getName();
+        EnSegundoPlano.hacer(raiz, "No se pudieron comprobar los clientes de " + nombre + ".",
+                () -> new PantallaClientes.Comprobado(leidos, contexto.clientes.comprobar(leidos.leidos())),
+                comprobado -> PantallaClientes.confirmarEImportar(raiz, contexto, nombre, comprobado, hecho -> {
+                    Avisos.info(raiz, PantallaClientes.resumenImportacion(hecho));
+                    alMostrar();
+                }), null);
     }
 
     private void refrescar() {
@@ -275,6 +330,11 @@ final class PantallaFacturar implements Pantalla {
         generar.setEnabled(!ocupado && aGenerar > 0);
         vistaPrevia.setEnabled(!ocupado && revisiones.stream().anyMatch(r -> !r.esError()));
         releer.setEnabled(!ocupado && archivo != null);
+        importarClientes.setVisible(clientesArchivo != null);
+        importarClientes.setEnabled(!ocupado && clientesArchivo != null);
+        importarClientes.setText(clientesPendientes > 0
+                ? "Importar clientes del archivo (" + clientesPendientes + ")…"
+                : "Importar clientes del archivo…");
         avisos(errores);
     }
 
@@ -305,11 +365,21 @@ final class PantallaFacturar implements Pantalla {
         if (Logo.falta(datos.logo())) {
             avisos.add(Tema.avisoLogoPerdido(datos.logo()));
         }
+        for (String aviso : avisosFormato) {
+            avisos.add(Tema.html(aviso));
+        }
+        if (clientesPendientes > 0) {
+            avisos.add("Este Excel trae también hojas de clientes con " + clientesPendientes
+                    + (clientesPendientes == 1 ? " cliente nuevo o con cambios" : " clientes nuevos o con cambios")
+                    + " sin importar. Pulsa «Importar clientes del archivo» para ver cuáles y darlos de alta.");
+        }
         long sinCliente = revisiones.stream().filter(Revision::sinCliente).count();
         if (sinCliente > 0) {
             avisos.add(sinCliente + (sinCliente == 1 ? " fila tiene" : " filas tienen")
                     + " un cliente que no está dado de alta, o cuyo nombre no coincide entero con el nombre "
-                    + "comercial o la razón social. Dalo de alta en «Clientes» y vuelve aquí: se revisa solo.");
+                    + "comercial o la razón social. " + (clientesPendientes > 0
+                    ? "Si está en las hojas de clientes de este archivo, impórtalas; si no, dalo de alta en «Clientes»."
+                    : "Dalo de alta en «Clientes» y vuelve aquí: se revisa solo."));
         } else if (errores > 0) {
             avisos.add("Las filas en rojo no se generarán: la columna Estado dice por qué.");
         }
@@ -392,17 +462,37 @@ final class PantallaFacturar implements Pantalla {
         List<FilaFactura> aMandar = filas;
         boolean conSustitucion = sustituir.isSelected();
         EnSegundoPlano.hacer(raiz, "No se pudieron generar las facturas.",
-                () -> contexto.facturacion.generar(aMandar, dia.get(), forma, destino, conSustitucion,
-                        (hechas, total) -> SwingUtilities.invokeLater(() -> {
-                            progreso.setMaximum(Math.max(1, total));
-                            progreso.setValue(hechas);
-                            progreso.setString(hechas + " de " + total);
-                        })),
+                () -> {
+                    List<Facturacion.Resultado> hechos = contexto.facturacion.generar(aMandar, dia.get(), forma,
+                            destino, conSustitucion, (hechas, total) -> SwingUtilities.invokeLater(() -> {
+                                progreso.setMaximum(Math.max(1, total));
+                                progreso.setValue(hechas);
+                                progreso.setString(hechas + " de " + total);
+                            }));
+                    copiaTrasGenerar(hechos);
+                    return hechos;
+                },
                 hechos -> terminar(hechos, destino, conSustitucion),
                 () -> {
                     ocupar(false);
                     refrescar();
                 });
+    }
+
+    /**
+     * Una copia de seguridad en cuanto hay facturas nuevas, sin esperar a cerrar la
+     * app (si Windows se apaga con la app abierta, la de al cerrar no llega a hacerse).
+     * Si falla no estropea la generación: la de al cerrar lo volverá a intentar.
+     */
+    private void copiaTrasGenerar(List<Facturacion.Resultado> hechos) {
+        if (hechos.stream().noneMatch(Facturacion.Resultado::generada)) {
+            return;
+        }
+        try {
+            contexto.copias.automatica();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     /** @param conSustitucion lo que estaba marcado al pulsar «Generar», no lo que esté marcado ahora */
@@ -441,6 +531,7 @@ final class PantallaFacturar implements Pantalla {
         ocupado = siNo;
         elegir.setEnabled(!siNo);
         releer.setEnabled(!siNo && archivo != null);
+        importarClientes.setEnabled(!siNo && clientesArchivo != null);
         carpeta.setEnabled(!siNo);
         fecha.setEnabled(!siNo);
         formaPago.setEnabled(!siNo);

@@ -76,7 +76,20 @@ class RevisorTest {
         Cliente otro = new Cliente(12, "El salón vintage", "", "B2", "C/ Otra", "", "", "", "");
         Revision revision = new Revisor(Ejemplos.empresa(), List.of(Ejemplos.comercio(), otro), Set.of())
                 .revisar(List.of(fila("1", "el salon vintage", "1", "0", "1"))).get(0);
-        assertEquals("Hay 2 clientes con ese nombre", revision.mensaje());
+        assertEquals("Hay 2 clientes con ese nombre (NIF " + Ejemplos.comercio().nif()
+                + ", B2): cambia el nombre comercial de uno", revision.mensaje());
+    }
+
+    @Test
+    void siElClienteEstaEnLasHojasDelMismoArchivoDiceQueFaltaImportarlo() {
+        Cliente nuevo = new Cliente(0, "Bar Nuevo", "Luis Prueba", "00000000T", "C/ Nueva 1", "39300",
+                "Torrelavega", "", "");
+        Revisor revisor = new Revisor(Ejemplos.empresa(), clientes, Set.of(),
+                List.of(new ClienteLeido("comercios", 12, nuevo)));
+        Revision revision = revisor.revisar(List.of(fila("1", "bar nuevo", "1", "0", "1"))).get(0);
+        assertTrue(revision.sinCliente());
+        assertEquals("Cliente no encontrado: está en la hoja «comercios», fila 12, sin importar",
+                revision.mensaje());
     }
 
     @Test

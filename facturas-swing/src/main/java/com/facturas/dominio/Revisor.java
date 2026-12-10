@@ -17,6 +17,7 @@ public final class Revisor {
     private final Empresa empresa;
     private final List<Cliente> clientes;
     private final Set<String> numerosGenerados;
+    private final List<ClienteLeido> clientesDelArchivo;
 
     /**
      * @param empresa          los datos del emisor, o null si aún no se han guardado
@@ -24,9 +25,20 @@ public final class Revisor {
      * @param numerosGenerados los números que ya están en el historial
      */
     public Revisor(Empresa empresa, Collection<Cliente> clientes, Collection<String> numerosGenerados) {
+        this(empresa, clientes, numerosGenerados, List.of());
+    }
+
+    /**
+     * @param clientesDelArchivo los clientes de las hojas «comercios» y «sociedades» del
+     *                           mismo Excel, si las trae: para decir que un cliente no
+     *                           encontrado está ahí, pero sin importar
+     */
+    public Revisor(Empresa empresa, Collection<Cliente> clientes, Collection<String> numerosGenerados,
+                   List<ClienteLeido> clientesDelArchivo) {
         this.empresa = empresa;
         this.clientes = List.copyOf(clientes);
         this.numerosGenerados = Set.copyOf(numerosGenerados);
+        this.clientesDelArchivo = List.copyOf(clientesDelArchivo);
     }
 
     public List<Revision> revisar(List<FilaFactura> filas) {
@@ -69,13 +81,12 @@ public final class Revisor {
                 .filter(cliente -> Reglas.coincideNombre(fila.cliente(), cliente))
                 .toList();
         if (encontrados.isEmpty()) {
-            String parecido = Reglas.clienteParecido(fila.cliente(), clientes);
-            return error(fila, null, parecido == null
-                    ? Revision.CLIENTE_NO_ENCONTRADO
-                    : Revision.CLIENTE_NO_ENCONTRADO + ": ¿es «" + parecido + "»?");
+            return error(fila, null, clienteNoEncontrado(fila.cliente()));
         }
         if (encontrados.size() > 1) {
-            return error(fila, null, "Hay " + encontrados.size() + " clientes con ese nombre");
+            List<String> nifs = encontrados.stream().map(Cliente::nif).toList();
+            return error(fila, null, "Hay " + encontrados.size() + " clientes con ese nombre (NIF "
+                    + String.join(", ", nifs) + "): cambia el nombre comercial de uno");
         }
         Cliente cliente = encontrados.get(0);
         if (cliente.nif().isEmpty()) {
@@ -89,6 +100,22 @@ public final class Revisor {
             return new Revision(fila, cliente, Estado.YA_GENERADA, "Ya generada");
         }
         return new Revision(fila, cliente, Estado.LISTA, "Lista");
+    }
+
+    /**
+     * Por qué no se encuentra: si el cliente está en las hojas de clientes del mismo
+     * archivo es que falta importarlo; si no, se sugiere el nombre más parecido.
+     */
+    private String clienteNoEncontrado(String nombre) {
+        for (ClienteLeido leido : clientesDelArchivo) {
+            if (Reglas.coincideNombre(nombre, leido.cliente())) {
+                return Revision.CLIENTE_NO_ENCONTRADO + ": está en la " + leido.donde() + ", sin importar";
+            }
+        }
+        String parecido = Reglas.clienteParecido(nombre, clientes);
+        return parecido == null
+                ? Revision.CLIENTE_NO_ENCONTRADO
+                : Revision.CLIENTE_NO_ENCONTRADO + ": ¿es «" + parecido + "»?";
     }
 
     private static Revision error(FilaFactura fila, Cliente cliente, String mensaje) {

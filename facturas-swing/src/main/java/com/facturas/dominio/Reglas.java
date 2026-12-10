@@ -74,6 +74,45 @@ public final class Reglas {
         return Textos.limpio(nif).replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
     }
 
+    private static final String LETRAS_DNI = "TRWAGMYFPDXBNJZSQVHLCKE";
+    private static final String LETRAS_CONTROL_CIF = "JABCDEFGHI";
+
+    /**
+     * Si el NIF tiene la forma de un DNI, un NIE o un CIF españoles y su letra o
+     * dígito de control cuadra. Solo sirve para avisar de una errata al importar:
+     * un NIF que no cuadra se guarda igual, porque puede ser de otro país.
+     */
+    public static boolean nifValido(String nif) {
+        String valor = normalizarNif(nif);
+        if (valor.matches("\\d{8}[A-Z]")) {
+            return letraDni(Integer.parseInt(valor.substring(0, 8))) == valor.charAt(8);
+        }
+        if (valor.matches("[XYZ]\\d{7}[A-Z]")) {
+            int numero = Integer.parseInt("XYZ".indexOf(valor.charAt(0)) + valor.substring(1, 8));
+            return letraDni(numero) == valor.charAt(8);
+        }
+        if (valor.matches("[ABCDEFGHJNPQRSUVW]\\d{7}[0-9A-J]")) {
+            int suma = 0;
+            for (int i = 0; i < 7; i++) {
+                int cifra = valor.charAt(i + 1) - '0';
+                if (i % 2 == 0) {
+                    int doble = cifra * 2;
+                    suma += doble / 10 + doble % 10;
+                } else {
+                    suma += cifra;
+                }
+            }
+            int control = (10 - suma % 10) % 10;
+            char ultimo = valor.charAt(8);
+            return ultimo == (char) ('0' + control) || ultimo == LETRAS_CONTROL_CIF.charAt(control);
+        }
+        return false;
+    }
+
+    private static char letraDni(int numero) {
+        return LETRAS_DNI.charAt(numero % 23);
+    }
+
     /**
      * La clave con la que se busca a un cliente por el nombre escrito en la hoja:
      * sin tildes, sin signos y sin artículos («El Salón de Ana» → «salon ana»).

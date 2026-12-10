@@ -5,6 +5,7 @@ import com.facturas.datos.ClienteRepositorio;
 import com.facturas.datos.EmpresaRepositorio;
 import com.facturas.datos.FacturaRepositorio;
 import com.facturas.dominio.Cliente;
+import com.facturas.dominio.ClienteLeido;
 import com.facturas.dominio.DatosFactura;
 import com.facturas.dominio.Empresa;
 import com.facturas.dominio.FacturaGuardada;
@@ -39,6 +40,8 @@ public final class Facturacion {
         void guardar() throws SQLException;
     }
 
+    static final String YA_EXISTE_PDF = "Ya existe ";
+
     private final BaseDatos db;
     private final EmpresaRepositorio empresas;
     private final ClienteRepositorio clientes;
@@ -59,7 +62,17 @@ public final class Facturacion {
 
     /** Revisa las filas con los datos que hay ahora en la base de datos. */
     public List<Revision> revisar(List<FilaFactura> filas) throws SQLException {
-        Revisor revisor = new Revisor(empresas.obtener().orElse(null), clientes.todos(), facturas.numeros());
+        return revisar(filas, List.of());
+    }
+
+    /**
+     * @param clientesDelArchivo los clientes de las hojas de clientes del mismo Excel,
+     *                           para avisar de los que faltan por importar
+     */
+    public List<Revision> revisar(List<FilaFactura> filas, List<ClienteLeido> clientesDelArchivo)
+            throws SQLException {
+        Revisor revisor = new Revisor(empresas.obtener().orElse(null), clientes.todos(), facturas.numeros(),
+                clientesDelArchivo);
         return revisor.revisar(filas);
     }
 
@@ -90,6 +103,17 @@ public final class Facturacion {
             }
             DatosFactura datos = DatosFactura.desde(revision.fila(), revision.cliente(), fecha, formaPago);
             Path destino = carpeta.resolve(datos.nombreArchivo()).toAbsolutePath();
+            // Un PDF con ese número que no está en el historial (por ejemplo, de antes de la 3.0,
+            // que empezó con el historial vacío) es una factura ya emitida: no se pisa sin pedirlo.
+            if (!sustituir && Files.exists(destino)) {
+                resultados.add(new Resultado(revision, false, null, YA_EXISTE_PDF + destino.getFileName()
+                        + " (marca «Volver a generar…» para sustituirlo)"));
+                hechas++;
+                if (alAvanzar != null) {
+                    alAvanzar.accept(hechas, total);
+                }
+                continue;
+            }
             try {
                 escribirYGuardar(datos, empresa, destino, () -> db.enTransaccion(conexion ->
                         facturas.sustituir(conexion, FacturaGuardada.nueva(datos, destino))));
