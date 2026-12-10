@@ -32,7 +32,7 @@ final class PantallaAjustes implements Pantalla {
     private final SelectorCarpeta carpeta;
     private final JComboBox<FormaPago> formaPago = new JComboBox<>(FormaPago.values());
     private final JCheckBox abrirCarpeta = new JCheckBox("Abrir la carpeta al terminar de generar");
-    private final JLabel datos = new JLabel();
+    private final JLabel datos = Tema.ruta();
     private final JLabel ultimaCopia = new JLabel();
     private final JLabel letra = new JLabel();
 
@@ -45,7 +45,11 @@ final class PantallaAjustes implements Pantalla {
         JButton abrirDatos = Tema.secundario("Abrir carpeta");
         JButton hacer = Tema.secundario("Hacer copia…");
         JButton restaurar = Tema.secundario("Restaurar copia…");
-        JButton abrirCopias = Tema.secundario("Abrir carpeta de copias");
+        JButton abrirCopias = Tema.secundario("Abrir la carpeta");
+        abrirDatos.getAccessibleContext().setAccessibleName("Abrir la carpeta de los datos");
+        abrirCopias.getAccessibleContext().setAccessibleName("Abrir la carpeta de las copias");
+        hacer.setToolTipText("Guarda una copia donde elijas, por ejemplo en un USB.");
+        restaurar.setToolTipText("Sustituye los datos actuales por los de una copia. Antes pregunta.");
         abrirDatos.addActionListener(evento -> Avisos.abrir(raiz, contexto.db.carpeta()));
         hacer.addActionListener(evento -> hacerCopia());
         restaurar.addActionListener(evento -> restaurarCopia());
@@ -55,14 +59,18 @@ final class PantallaAjustes implements Pantalla {
                 .campo("Carpeta de las facturas", carpeta,
                         "Ahí se guardan los PDF, con el nombre factura_<número>.pdf.")
                 .campo("Forma de pago habitual", formaPago,
-                        "La que aparece elegida al facturar. Con transferencia no se marca ninguna casilla.")
+                        "La que aparece elegida al facturar.\nCon transferencia no se marca ninguna casilla.")
                 .campo("", abrirCarpeta);
+        // La ruta se recorta con «…» si no cabe (entera al pasar el ratón): así el botón no se esconde.
+        JPanel lineaDatos = new JPanel(new BorderLayout(10, 0));
+        lineaDatos.setOpaque(false);
+        lineaDatos.add(datos, BorderLayout.CENTER);
+        lineaDatos.add(abrirDatos, BorderLayout.EAST);
         Formulario sistema = new Formulario()
-                .campo("Datos", Tema.fila(FlowLayout.LEFT, datos, abrirDatos),
-                        "Clientes, facturas emitidas y datos de la empresa. Están en este equipo, no hace falta nada más.")
+                .campo("Datos", lineaDatos, "Clientes, historial y datos de tu empresa. Se guardan en este equipo.")
                 .campo("Copias de seguridad", ultimaCopia,
-                        "Se hace sola al cerrar si algo cambió (guarda las " + CopiasSeguridad.CONSERVAR
-                                + " últimas). De vez en cuando, lleva una a un USB o a la nube.")
+                        "Se hace sola al generar facturas y al cerrar, si algo cambió.\nSe guardan las "
+                                + CopiasSeguridad.CONSERVAR + " últimas; de vez en cuando, lleva una a un USB.")
                 .campo("", Tema.fila(FlowLayout.LEFT, hacer, restaurar, abrirCopias))
                 .campo("Letra de las facturas", letra);
 
@@ -70,10 +78,8 @@ final class PantallaAjustes implements Pantalla {
         tarjetas.setOpaque(false);
         tarjetas.add(conTitulo("Facturas", facturas), BorderLayout.NORTH);
         tarjetas.add(conTitulo("Datos y copias", sistema), BorderLayout.CENTER);
-        JPanel arriba = new JPanel(new BorderLayout());
-        arriba.setOpaque(false);
-        arriba.add(tarjetas, BorderLayout.NORTH);
-        raiz.add(arriba, BorderLayout.CENTER);
+        // En la ventana más pequeña no cabe todo: se desplaza, en vez de cortar los botones de las copias.
+        raiz.add(Tema.desplazable(tarjetas), BorderLayout.CENTER);
 
         formaPago.addActionListener(evento -> contexto.ajustes.formaPago((FormaPago) formaPago.getSelectedItem()));
         abrirCarpeta.addActionListener(evento -> contexto.ajustes.abrirCarpetaAlTerminar(abrirCarpeta.isSelected()));
@@ -98,6 +104,7 @@ final class PantallaAjustes implements Pantalla {
         formaPago.setSelectedItem(contexto.ajustes.formaPago());
         abrirCarpeta.setSelected(contexto.ajustes.abrirCarpetaAlTerminar());
         datos.setText(contexto.db.carpeta().toString());
+        datos.setToolTipText(datos.getText());
         refrescarCopias();
         String fuente = contexto.facturacion.generador().tipografia().nombre();
         letra.setText(switch (fuente) {
@@ -113,15 +120,15 @@ final class PantallaAjustes implements Pantalla {
             List<Path> copias = contexto.copias.copias();
             if (copias.isEmpty()) {
                 ultimaCopia.setForeground(Tema.TEXTO_SUAVE);
-                ultimaCopia.setText("Aún no hay ninguna (la primera se hará al cerrar la aplicación).");
+                ultimaCopia.setText("Aún no hay ninguna: la primera se hará al cerrar la aplicación.");
                 return;
             }
             LocalDateTime cuando = LocalDateTime.ofInstant(
                     Files.getLastModifiedTime(copias.get(0)).toInstant(), ZoneId.systemDefault());
             ultimaCopia.setForeground(Tema.TEXTO);
-            ultimaCopia.setText("<html>Última: " + cuando.format(FECHA) + " · " + copias.size()
-                    + (copias.size() == 1 ? " copia" : " copias") + " en "
-                    + Tema.html(contexto.copias.carpeta().toString()) + "</html>");
+            ultimaCopia.setText("Última: " + cuando.format(FECHA) + "  ·  " + copias.size()
+                    + (copias.size() == 1 ? " copia guardada" : " copias guardadas"));
+            ultimaCopia.setToolTipText(contexto.copias.carpeta().toString());
         } catch (IOException e) {
             ultimaCopia.setForeground(Tema.TEXTO_ERROR);
             ultimaCopia.setText("<html>No se puede leer la carpeta de copias: " + Tema.html(e.getMessage()) + "</html>");

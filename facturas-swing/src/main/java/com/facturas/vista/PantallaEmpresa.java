@@ -13,7 +13,6 @@ import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
@@ -68,13 +67,7 @@ final class PantallaEmpresa implements Pantalla {
         tarjeta.add(franja, BorderLayout.NORTH);
         tarjeta.add(formulario, BorderLayout.CENTER);
 
-        JPanel envoltura = new JPanel(new BorderLayout());
-        envoltura.setOpaque(false);
-        envoltura.add(tarjeta, BorderLayout.NORTH);
-        JScrollPane desplazable = new JScrollPane(envoltura);
-        desplazable.setBorder(BorderFactory.createEmptyBorder());
-        desplazable.getViewport().setBackground(Tema.FONDO);
-        raiz.add(desplazable, BorderLayout.CENTER);
+        raiz.add(Tema.desplazable(tarjeta), BorderLayout.CENTER);
 
         JButton guardar = Tema.primario("Guardar");
         JButton deshacer = Tema.secundario("Deshacer cambios");
@@ -90,9 +83,11 @@ final class PantallaEmpresa implements Pantalla {
         logoVista.setOpaque(true);
         logoVista.setBackground(Color.WHITE);
         logoVista.setBorder(BorderFactory.createLineBorder(Tema.BORDE));
+        logoVista.getAccessibleContext().setAccessibleName("Logo de la factura");
 
         JButton elegir = Tema.secundario("Elegir logo…");
         JButton quitar = Tema.secundario("Quitar logo");
+        quitar.setToolTipText("Las facturas saldrán sin logo. Se aplica al pulsar «Guardar».");
         elegir.addActionListener(evento -> elegirLogo());
         quitar.addActionListener(evento -> {
             logo = "";

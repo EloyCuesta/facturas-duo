@@ -45,7 +45,7 @@ final class DialogoCliente extends JDialog {
 
         Formulario formulario = new Formulario()
                 .campo("Nombre comercial *", nombreComercial, "El rótulo del negocio; sale en «Nombre comercial».")
-                .campo("Razón social", razonSocial, "Quien factura; sale en «Nombre:». Si se deja vacía, se usa la anterior.")
+                .campo("Razón social", razonSocial, "Sale en «Nombre:». Si la dejas vacía, se usa el nombre comercial.")
                 .campo("NIF / CIF *", nif)
                 .campo("Dirección *", direccion)
                 .campo("Código postal *", codigoPostal)
@@ -53,8 +53,9 @@ final class DialogoCliente extends JDialog {
                 .campo("Teléfono", telefono)
                 .campo("Email", email);
         JPanel tarjeta = Tema.tarjeta();
-        tarjeta.setLayout(new BorderLayout());
+        tarjeta.setLayout(new BorderLayout(0, 8));
         tarjeta.add(formulario, BorderLayout.CENTER);
+        tarjeta.add(Tema.ayuda("* Obligatorio: sale en la factura."), BorderLayout.SOUTH);
 
         JButton aceptar = Tema.primario("Guardar");
         JButton cancelar = Tema.secundario("Cancelar");

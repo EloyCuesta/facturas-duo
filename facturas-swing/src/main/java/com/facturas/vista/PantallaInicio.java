@@ -7,9 +7,12 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.sql.SQLException;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Optional;
 
 /** Un vistazo: qué falta por preparar y por qué número van las facturas. */
@@ -21,7 +24,9 @@ final class PantallaInicio implements Pantalla {
     private final JLabel facturas = Tema.grande("—");
     private final JLabel ultima = Tema.grande("—");
     private final JLabel detalleEmpresa = Tema.ayuda(" ");
+    private final JLabel detalleUltima = Tema.ayuda(" ");
     private final JLabel franja = Tema.franja();
+    private final Map<Pantalla.Nombre, JButton> botonesPaso = new EnumMap<>(Pantalla.Nombre.class);
 
     PantallaInicio(Contexto contexto) {
         this.contexto = contexto;
@@ -32,16 +37,15 @@ final class PantallaInicio implements Pantalla {
         tarjetas.add(tarjeta("Tu empresa", empresa, detalleEmpresa));
         tarjetas.add(tarjeta("Clientes", clientes, Tema.ayuda("registrados")));
         tarjetas.add(tarjeta("Facturas", facturas, Tema.ayuda("en el historial")));
-        tarjetas.add(tarjeta("Última factura", ultima, Tema.ayuda("la siguiente es la de después")));
+        tarjetas.add(tarjeta("Última factura", ultima, detalleUltima));
 
         JPanel pasos = Tema.tarjeta();
         pasos.setLayout(new GridLayout(0, 1, 6, 6));
         pasos.add(Tema.seccion("Cada mes"));
         pasos.add(paso("1. Revisa que tus datos y tu logo están bien.", "Mi empresa", Pantalla.Nombre.EMPRESA));
-        pasos.add(paso("2. Da de alta los clientes nuevos (a mano o desde su Excel).", "Clientes",
+        pasos.add(paso("2. Da de alta los clientes nuevos, a mano o desde su Excel.", "Clientes",
                 Pantalla.Nombre.CLIENTES));
-        pasos.add(paso("3. Elige el Excel del mes (la hoja «ejemplo» o la de «Nº» y «Cliente»), revisa y genera "
-                        + "los PDF.", "Facturar el mes",
+        pasos.add(paso("3. Elige el Excel del mes, revisa las filas y genera los PDF.", "Facturar el mes",
                 Pantalla.Nombre.FACTURAR));
 
         JPanel centro = new JPanel(new BorderLayout(14, 14));
@@ -73,6 +77,7 @@ final class PantallaInicio implements Pantalla {
         fila.add(new JLabel(texto), BorderLayout.CENTER);
         JButton ir = Tema.secundario(boton);
         ir.addActionListener(evento -> contexto.ir(destino));
+        botonesPaso.put(destino, ir);
         JPanel derecha = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         derecha.setOpaque(false);
         derecha.add(ir);
@@ -89,19 +94,32 @@ final class PantallaInicio implements Pantalla {
     public void alMostrar() {
         try {
             Optional<Empresa> datos = contexto.empresas.obtener();
+            boolean empresaLista = datos.isPresent() && datos.get().estaCompleta();
             if (datos.isEmpty()) {
                 empresa.setText("Sin datos");
-                detalleEmpresa.setText("rellénalos en Mi empresa");
-            } else if (!datos.get().estaCompleta()) {
+                detalleEmpresa.setText("rellénalos en «Mi empresa»");
+            } else if (!empresaLista) {
                 empresa.setText("Incompleta");
                 detalleEmpresa.setText("falta: " + String.join(", ", datos.get().datosQueFaltan()));
             } else {
                 empresa.setText("Lista");
                 detalleEmpresa.setText(datos.get().nombre());
             }
-            clientes.setText(String.valueOf(contexto.clientes.contar()));
+            empresa.setForeground(empresaLista ? Tema.TEXTO_BIEN : Tema.TEXTO_ERROR);
+            detalleEmpresa.setToolTipText(detalleEmpresa.getText());
+            int cuantosClientes = contexto.clientes.contar();
+            clientes.setText(String.valueOf(cuantosClientes));
             facturas.setText(String.valueOf(contexto.facturas.contar()));
-            ultima.setText(contexto.facturas.ultimoNumero().map(n -> "Nº " + n).orElse("—"));
+            Optional<Long> numero = contexto.facturas.ultimoNumero();
+            ultima.setText(numero.map(n -> "Nº " + n).orElse("—"));
+            detalleUltima.setText(numero.map(n -> "la siguiente, Nº " + (n + 1)).orElse("aún no hay ninguna"));
+            // El paso que toca ahora es el botón principal: primero la empresa, luego clientes, luego facturar.
+            Pantalla.Nombre siguiente = !empresaLista ? Pantalla.Nombre.EMPRESA
+                    : cuantosClientes == 0 ? Pantalla.Nombre.CLIENTES
+                    : Pantalla.Nombre.FACTURAR;
+            botonesPaso.forEach((destino, boton) -> Tema.colorear(boton,
+                    destino == siguiente ? Tema.PRIMARIO : Tema.SECUNDARIO,
+                    destino == siguiente ? Color.WHITE : Tema.TEXTO));
             Tema.avisar(franja, null, null, null);
         } catch (SQLException e) {
             Tema.avisar(franja, "No se puede leer la base de datos: " + e.getMessage(), Tema.FONDO_ERROR,

@@ -7,7 +7,7 @@
     <groupId>com.facturas</groupId>
     <artifactId>facturas-swing</artifactId>
     <!-- Numérica (x.y.z): jpackage la usa como versión del instalador. -->
-    <version>3.1.2</version>
+    <version>3.2.0</version>
     <name>Facturas Dúo</name>
 
     <properties>

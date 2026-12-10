@@ -17,10 +17,11 @@ Los cambios respecto a la primera versión están en [CAMBIOS.md](CAMBIOS.md).
    guardar se enseña qué pasará con cada fila (nuevo, qué cambia, qué no se importa y
    qué conviene revisar). Si el Excel del mes trae también las hojas de clientes, se
    pueden importar desde Facturar con «Importar clientes…».
-3. **Facturar el mes**: elige el Excel u `.ods`. Al momento ves cada fila en verde
-   (lista), amarillo (ya generada) o rojo (con el motivo). Escribe la fecha (no se propone
-   ninguna: se pide cada vez que eliges otro Excel) y elige la forma de pago,
-   mira la vista previa (doble clic en una fila) y pulsa «Generar N facturas». Si el
+3. **Facturar el mes**: elige el Excel u `.ods`. Al momento ves cada fila en blanco
+   (lista), amarillo (ya generada) o rojo: la columna «Estado» dice el motivo y, si se
+   corrige en el Excel, la celda («Falta el número de factura (celda A3)»). Escribe la fecha
+   (no se propone ninguna: se pide cada vez que eliges otro Excel) y elige la forma de pago,
+   mira la vista previa (doble clic o Intro en una fila) y pulsa «Generar N facturas». Si el
    archivo del logo ya no está donde se eligió, un aviso amarillo lo dice: las facturas
    saldrían sin logo. Si en la carpeta ya hay un `factura_<número>.pdf` que no está en el
    historial (por ejemplo, de antes de la 3.0), no se pisa salvo que se marque «Volver a

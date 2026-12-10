@@ -20,7 +20,7 @@ final class Formulario extends JPanel {
         return campo(etiqueta, campo, null);
     }
 
-    /** @param ayuda una línea gris bajo el campo (o null) */
+    /** @param ayuda texto gris bajo el campo (o null); con «\n», en varias líneas para que no se corte */
     Formulario campo(String etiqueta, JComponent campo, String ayuda) {
         GridBagConstraints izquierda = new GridBagConstraints();
         izquierda.gridx = 0;
@@ -46,7 +46,9 @@ final class Formulario extends JPanel {
             debajo.gridy = fila++;
             debajo.insets = new Insets(2, 0, 8, 4);
             debajo.anchor = GridBagConstraints.LINE_START;
-            add(Tema.ayuda(ayuda), debajo);
+            add(Tema.ayuda(ayuda.contains("\n")
+                    ? "<html>" + String.join("<br>", ayuda.lines().map(Tema::html).toList()) + "</html>"
+                    : ayuda), debajo);
         }
         return this;
     }
