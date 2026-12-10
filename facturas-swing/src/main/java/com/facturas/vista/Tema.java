@@ -103,6 +103,18 @@ final class Tema {
         return panel;
     }
 
+    /** La cabecera con un botón a la derecha del título (por ejemplo, una ayuda). */
+    static JPanel cabecera(String titulo, String ayuda, Component derecha) {
+        JPanel panel = new JPanel(new BorderLayout(16, 0));
+        panel.setOpaque(false);
+        panel.add(cabecera(titulo, ayuda), BorderLayout.CENTER);
+        JPanel arriba = new JPanel(new BorderLayout());
+        arriba.setOpaque(false);
+        arriba.add(derecha, BorderLayout.NORTH);
+        panel.add(arriba, BorderLayout.EAST);
+        return panel;
+    }
+
     // ---- contenedores --------------------------------------------------------
 
     static JPanel pantalla() {

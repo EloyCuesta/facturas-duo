@@ -20,7 +20,7 @@ estropee nada sin avisar, y dos arreglos tras revisar la 3.0.
   primera y la otra se señala.
 - **Facturar con el Excel que trae los clientes:** si el archivo del mes tiene también las
   hojas `comercios`/`sociedades`, lo dice, cuenta cuántos clientes son nuevos o tienen
-  cambios y deja importarlos con «Importar clientes del archivo». Un cliente no encontrado
+  cambios y deja importarlos con «Importar clientes…». Un cliente no encontrado
   que está en esas hojas dice «está en la hoja «comercios», fila 12, sin importar».
 - «Hay 2 clientes con ese nombre» ahora dice sus NIF.
 - **No se pisan facturas ya emitidas que no están en el historial.** La 3.0 empezó con el
@@ -29,6 +29,23 @@ estropee nada sin avisar, y dos arreglos tras revisar la 3.0.
   marque «Volver a generar…».
 - **Copia de seguridad también al generar facturas**, no solo al cerrar: si Windows se apaga
   con la app abierta, la de al cerrar no llega a hacerse.
+
+### Retoques de pantalla
+
+- **La fecha de las facturas se pide.** Antes se proponía la de hoy y era fácil generar con
+  ella sin darse cuenta. Ahora el campo empieza vacío (y se vacía al elegir otro Excel), y
+  «Generar» pide escribirla. La vista previa, sin fecha, enseña la de hoy.
+
+- Al generar, las facturas cuyo PDF ya estaba en la carpeta salen en amarillo y el aviso del
+  final las cuenta aparte («ya estaban en la carpeta y no se han tocado»), en vez de como
+  fallos.
+- «Formato de las hojas» va arriba a la derecha, junto al título. En la ventana más estrecha
+  (960 px) el buscador de Clientes tapaba los botones y la carpeta de Facturar se quedaba en
+  un botón cortado: ahora la carpeta tiene su propia línea y el buscador es más corto.
+- El aviso de «la columna del NIF parece movida» ya no sale si la columna se titula de otra
+  forma («Documento», «Cód.»…) pero lo que hay debajo son NIF.
+- En la ventana de importar clientes, cada fila dice «comercios · 12» y el nombre también en
+  las filas que no se importan.
 
 ## Lo que cambia por dentro
 
@@ -50,7 +67,7 @@ estropee nada sin avisar, y dos arreglos tras revisar la 3.0.
 - `mvn test` no se ha podido ejecutar aquí (sin acceso a Maven Central). Los tests de
   `dominio` (27) se han ejecutado y pasan; todo el código compila. Hay que pasar `mvn test`
   antes de etiquetar.
-- Las pantallas nuevas no se han visto en Windows.
+- Las pantallas se han revisado dibujándolas en Linux a 960 px de ancho, no en Windows.
 
 # Cambios de la versión 3.0.0
 

@@ -105,7 +105,7 @@ class ImportadorClientesTest {
 
         assertEquals("hoja «comercios», fila 2", leidos.leidos().get(0).donde());
         assertEquals("hoja «sociedades», fila 3", leidos.leidos().get(2).donde());
-        assertEquals(List.of(new ImportadorClientes.Omitida("comercios", 3, "Sin NIF")), leidos.omitidasDetalle());
+        assertEquals(List.of(new ImportadorClientes.Omitida("comercios", 3, "Sin NIF", "Sin NIF")), leidos.omitidasDetalle());
         assertEquals(List.of(), leidos.avisos());
     }
 
@@ -121,5 +121,17 @@ class ImportadorClientesTest {
 
         assertEquals(List.of("En la hoja «comercios», la columna D se titula «Teléfono» y ahí se espera el NIF: "
                 + "comprueba que no se ha movido ninguna columna."), leidos.avisos());
+    }
+
+    @Test
+    void noAvisaSiLaColumnaSeTituleDistintoPeroTieneNifs() throws Exception {
+        Path archivo = new HojasDePrueba()
+                .hoja("sociedades",
+                        new Object[]{"Empresa", "Cód.", "Dirección", "Población"},
+                        new Object[]{"Hostal Norte SL", "B39111117", "C/ Norte 3", "39300 Torrelavega"},
+                        new Object[]{"Comunidad C/ Luz 2", "H39000005", "C/ Luz 2", "39300 Torrelavega"})
+                .xlsx(carpeta, "titulos.xlsx");
+
+        assertEquals(List.of(), importador.leer(archivo.toFile()).avisos());
     }
 }

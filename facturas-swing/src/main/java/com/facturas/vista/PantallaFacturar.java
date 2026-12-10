@@ -64,7 +64,9 @@ final class PantallaFacturar implements Pantalla {
 
         Color fondo() {
             if (resultado != null) {
-                return resultado.generada() ? Tema.FONDO_BIEN : Tema.FONDO_ERROR;
+                return resultado.generada() ? Tema.FONDO_BIEN
+                        : resultado.yaEstabaEnLaCarpeta() ? Tema.FONDO_AVISO
+                        : Tema.FONDO_ERROR;
             }
             return switch (revision.estado()) {
                 case ERROR -> Tema.FONDO_ERROR;
@@ -80,7 +82,7 @@ final class PantallaFacturar implements Pantalla {
     private final JButton elegir = Tema.primario("Elegir el Excel del mes…");
     private final JButton releer = Tema.secundario("Volver a leer");
     private final JButton formato = Tema.secundario("Formato de las hojas");
-    private final JButton importarClientes = Tema.secundario("Importar clientes del archivo…");
+    private final JButton importarClientes = Tema.secundario("Importar clientes…");
     private final JLabel franja = Tema.franja();
     private final ModeloTabla<FilaVista> modelo = new ModeloTabla<FilaVista>()
             .columna("Fila", Integer.class, f -> f.revision().fila().filaHoja(), 40)
@@ -119,14 +121,13 @@ final class PantallaFacturar implements Pantalla {
         this.contexto = contexto;
         this.carpeta = new SelectorCarpeta(contexto.ajustes, false);
         raiz.add(Tema.cabecera("Facturar el mes",
-                "Elige el Excel u .ods del mes. Se lee la hoja de facturas («ejemplo» o la de «Nº» y «Cliente») "
-                        + "y se revisa cada fila antes de generar. Si trae hojas de clientes, se comprueban también."),
+                "Elige el Excel u .ods del mes: se revisa cada fila antes de generar.", formato),
                 BorderLayout.NORTH);
 
         JPanel archivoPanel = Tema.tarjeta();
         archivoPanel.setLayout(new BorderLayout(12, 0));
         archivoPanel.add(archivoElegido, BorderLayout.CENTER);
-        archivoPanel.add(Tema.fila(FlowLayout.RIGHT, formato, importarClientes, releer, elegir), BorderLayout.EAST);
+        archivoPanel.add(Tema.fila(FlowLayout.RIGHT, importarClientes, releer, elegir), BorderLayout.EAST);
 
         JPanel arriba = new JPanel(new BorderLayout(0, 10));
         arriba.setOpaque(false);
@@ -141,8 +142,9 @@ final class PantallaFacturar implements Pantalla {
         raiz.add(centro, BorderLayout.CENTER);
         raiz.add(opciones(), BorderLayout.SOUTH);
 
-        fecha.setText(LocalDate.now().format(ModeloTabla.FECHA));
-        fecha.setToolTipText("dd/mm/aaaa");
+        // La fecha no se propone: se escribe cada mes, para que no salgan facturas con la
+        // fecha del día en que se generan sin haberlo decidido.
+        fecha.setToolTipText("La fecha que llevarán las facturas, como 30/06/2026.");
         formaPago.setSelectedItem(contexto.ajustes.formaPago());
         formaPago.setToolTipText("Con transferencia, las casillas «Metálico» y «Cargo a cuenta» quedan vacías.");
         sustituir.setOpaque(false);
@@ -176,11 +178,17 @@ final class PantallaFacturar implements Pantalla {
         JPanel tarjeta = Tema.tarjeta();
         tarjeta.setLayout(new BorderLayout(10, 10));
 
-        JPanel campos = new JPanel(new BorderLayout(16, 0));
+        // La carpeta va en su propia línea: al lado de la fecha y la forma de pago no cabía
+        // en una ventana estrecha y se quedaba en un botón cortado.
+        JPanel lineaCarpeta = new JPanel(new BorderLayout(10, 0));
+        lineaCarpeta.setOpaque(false);
+        lineaCarpeta.add(Tema.fila(FlowLayout.LEFT, new JLabel("Carpeta")), BorderLayout.WEST);
+        lineaCarpeta.add(carpeta, BorderLayout.CENTER);
+        JPanel campos = new JPanel(new BorderLayout(0, 8));
         campos.setOpaque(false);
-        campos.add(Tema.fila(FlowLayout.LEFT, new JLabel("Fecha de las facturas"), fecha,
-                new JLabel("   Forma de pago"), formaPago, new JLabel("   Carpeta")), BorderLayout.WEST);
-        campos.add(carpeta, BorderLayout.CENTER);
+        campos.add(Tema.fila(FlowLayout.LEFT, new JLabel("Fecha de las facturas"), fecha, Tema.ayuda("dd/mm/aaaa"),
+                new JLabel("   Forma de pago"), formaPago), BorderLayout.NORTH);
+        campos.add(lineaCarpeta, BorderLayout.CENTER);
 
         JPanel acciones = new JPanel(new BorderLayout(12, 0));
         acciones.setOpaque(false);
@@ -246,9 +254,13 @@ final class PantallaFacturar implements Pantalla {
         if (selector.showOpenDialog(raiz) != JFileChooser.APPROVE_OPTION) {
             return;
         }
+        File anterior = archivo;
         archivo = selector.getSelectedFile();
         contexto.ajustes.ultimaCarpetaHojas(archivo.toPath().getParent());
         formaPago.setSelectedItem(contexto.ajustes.formaPago());
+        if (!archivo.equals(anterior)) {
+            fecha.setText(""); // otro Excel, otro mes: la fecha se vuelve a pedir
+        }
         leerYRevisar();
     }
 
@@ -312,7 +324,8 @@ final class PantallaFacturar implements Pantalla {
         long yaGeneradas = revisiones.stream().filter(r -> r.estado() == Revision.Estado.YA_GENERADA).count();
         long errores = revisiones.stream().filter(Revision::esError).count();
         long creadas = resultados.values().stream().filter(Facturacion.Resultado::generada).count();
-        long fallidas = resultados.size() - creadas;
+        long respetadas = resultados.values().stream().filter(Facturacion.Resultado::yaEstabaEnLaCarpeta).count();
+        long fallidas = resultados.size() - creadas - respetadas;
         if (archivo == null) {
             resumen.setText("Aún no hay ningún archivo.");
         } else if (resultados.isEmpty()) {
@@ -320,6 +333,7 @@ final class PantallaFacturar implements Pantalla {
                     + " ya generadas  ·  " + errores + " con errores");
         } else {
             resumen.setText(revisiones.size() + " filas con importes  ·  " + creadas + " PDF creados ahora"
+                    + (respetadas > 0 ? "  ·  " + respetadas + " ya estaban en la carpeta" : "")
                     + (fallidas > 0 ? "  ·  " + fallidas + " fallidas" : "")
                     + "  ·  " + (revisiones.size() - resultados.size()) + " sin generar (ya generadas o con errores)");
         }
@@ -333,8 +347,8 @@ final class PantallaFacturar implements Pantalla {
         importarClientes.setVisible(clientesArchivo != null);
         importarClientes.setEnabled(!ocupado && clientesArchivo != null);
         importarClientes.setText(clientesPendientes > 0
-                ? "Importar clientes del archivo (" + clientesPendientes + ")…"
-                : "Importar clientes del archivo…");
+                ? "Importar clientes (" + clientesPendientes + ")…"
+                : "Importar clientes…");
         avisos(errores);
     }
 
@@ -371,7 +385,7 @@ final class PantallaFacturar implements Pantalla {
         if (clientesPendientes > 0) {
             avisos.add("Este Excel trae también hojas de clientes con " + clientesPendientes
                     + (clientesPendientes == 1 ? " cliente nuevo o con cambios" : " clientes nuevos o con cambios")
-                    + " sin importar. Pulsa «Importar clientes del archivo» para ver cuáles y darlos de alta.");
+                    + " sin importar. Pulsa «Importar clientes…» para ver cuáles y darlos de alta.");
         }
         long sinCliente = revisiones.stream().filter(Revision::sinCliente).count();
         if (sinCliente > 0) {
@@ -438,9 +452,14 @@ final class PantallaFacturar implements Pantalla {
     }
 
     private void generar() {
+        if (fecha.getText().isBlank()) {
+            Avisos.atencion(raiz, "Escribe la fecha que llevarán las facturas, por ejemplo 30/06/2026.");
+            fecha.requestFocus();
+            return;
+        }
         Optional<LocalDate> dia = leerFecha(fecha.getText());
         if (dia.isEmpty()) {
-            Avisos.atencion(raiz, "La fecha tiene que ser como 25/01/2024.");
+            Avisos.atencion(raiz, "La fecha tiene que ser como 30/06/2026.");
             fecha.requestFocus();
             return;
         }
@@ -509,9 +528,15 @@ final class PantallaFacturar implements Pantalla {
         resultados = porFila;
 
         long creadas = hechos.stream().filter(Facturacion.Resultado::generada).count();
-        long fallidas = porFila.size() - creadas;
+        long respetadas = hechos.stream().filter(Facturacion.Resultado::yaEstabaEnLaCarpeta).count();
+        long fallidas = porFila.size() - creadas - respetadas;
         String mensaje = creadas == 1 ? "Se ha creado 1 factura" : "Se han creado " + creadas + " facturas";
         mensaje += " en\n" + destino + ".";
+        if (respetadas > 0) {
+            mensaje += "\n\n" + (respetadas == 1 ? "1 ya estaba" : respetadas + " ya estaban")
+                    + " en la carpeta y no se " + (respetadas == 1 ? "ha" : "han") + " tocado (en amarillo). "
+                    + "Para sustituirlas, marca «Volver a generar…».";
+        }
         if (fallidas > 0) {
             mensaje += "\n\n" + fallidas + (fallidas == 1 ? " no se ha podido crear" : " no se han podido crear")
                     + ": la columna Estado dice por qué.";

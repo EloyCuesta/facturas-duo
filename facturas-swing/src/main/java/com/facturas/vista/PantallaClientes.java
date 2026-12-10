@@ -33,7 +33,7 @@ import java.util.function.Consumer;
 final class PantallaClientes implements Pantalla {
     private final Contexto contexto;
     private final JPanel raiz = Tema.pantalla();
-    private final JTextField buscar = Tema.campo(26);
+    private final JTextField buscar = Tema.campo(18);
     private final ModeloTabla<Cliente> modelo = new ModeloTabla<Cliente>()
             .columna("Nombre comercial", String.class, Cliente::nombreComercial, 170)
             .columna("Razón social", String.class, Cliente::razonSocial, 170)
@@ -50,13 +50,13 @@ final class PantallaClientes implements Pantalla {
 
     PantallaClientes(Contexto contexto) {
         this.contexto = contexto;
+        JButton formato = Tema.secundario("Formato de las hojas");
         raiz.add(Tema.cabecera("Clientes",
-                "En la hoja del mes, el cliente tiene que llamarse igual que aquí: nombre comercial o razón social."),
-                BorderLayout.NORTH);
+                "En la hoja del mes, el cliente tiene que llamarse igual que aquí: nombre comercial o razón social.",
+                formato), BorderLayout.NORTH);
 
         JButton nuevo = Tema.primario("Nuevo cliente");
         JButton importar = Tema.secundario("Importar desde Excel…");
-        JButton formato = Tema.secundario("Formato de las hojas");
         nuevo.addActionListener(evento -> nuevo());
         importar.addActionListener(evento -> importar());
         formato.addActionListener(evento -> DialogoFormato.mostrar(raiz, contexto.ajustes));
@@ -66,7 +66,7 @@ final class PantallaClientes implements Pantalla {
         JPanel barra = Tema.tarjeta();
         barra.setLayout(new BorderLayout(10, 0));
         barra.add(Tema.fila(FlowLayout.LEFT, new JLabel("Buscar"), buscar), BorderLayout.WEST);
-        barra.add(Tema.fila(FlowLayout.RIGHT, formato, importar, nuevo), BorderLayout.EAST);
+        barra.add(Tema.fila(FlowLayout.RIGHT, importar, nuevo), BorderLayout.EAST);
 
         JPanel arriba = new JPanel(new BorderLayout(0, 10));
         arriba.setOpaque(false);

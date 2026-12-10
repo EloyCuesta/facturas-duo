@@ -33,6 +33,10 @@ public final class Facturacion {
      * @param mensaje qué pasó, para la tabla
      */
     public record Resultado(Revision revision, boolean generada, Path pdf, String mensaje) {
+        /** No se ha generado porque su PDF ya estaba en la carpeta: no es un fallo, se ha respetado. */
+        public boolean yaEstabaEnLaCarpeta() {
+            return !generada && mensaje.startsWith(YA_EXISTE_PDF);
+        }
     }
 
     @FunctionalInterface

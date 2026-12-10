@@ -29,9 +29,14 @@ import java.util.regex.Pattern;
 public final class ImportadorClientes {
     public static final String HOJA_COMERCIOS = "comercios";
     public static final String HOJA_SOCIEDADES = "sociedades";
+    private static final String[] PALABRAS_NIF = {"nif", "cif", "dni", "nie", "documento", "identificacion"};
 
-    /** Una fila con datos que no se importa, y por qué. */
-    public record Omitida(String hoja, int fila, String motivo) {
+    /**
+     * Una fila con datos que no se importa, y por qué.
+     *
+     * @param nombre lo que haya en la columna del nombre (puede estar vacío)
+     */
+    public record Omitida(String hoja, int fila, String nombre, String motivo) {
     }
 
     /**
@@ -76,24 +81,26 @@ public final class ImportadorClientes {
         List<Omitida> omitidas = new ArrayList<>();
         List<String> avisos = new ArrayList<>();
         comercios.ifPresent(hoja -> {
-            avisarColumna(hoja, 3, "NIF", avisos, "nif", "cif", "dni", "nie");
+            avisarColumna(hoja, 3, "NIF", avisos, PALABRAS_NIF);
             for (Fila fila : sinCabecera(hoja)) {
                 Optional<Cliente> cliente = comercio(fila);
                 if (cliente.isPresent()) {
                     leidos.add(new ClienteLeido(hoja.nombre(), fila.numero(), cliente.get()));
                 } else {
-                    omitidas.add(new Omitida(hoja.nombre(), fila.numero(), motivo(fila.celda(0), fila.celda(3))));
+                    omitidas.add(new Omitida(hoja.nombre(), fila.numero(), fila.celda(0),
+                            motivo(fila.celda(0), fila.celda(3))));
                 }
             }
         });
         sociedades.ifPresent(hoja -> {
-            avisarColumna(hoja, 1, "NIF", avisos, "nif", "cif", "dni", "nie");
+            avisarColumna(hoja, 1, "NIF", avisos, PALABRAS_NIF);
             for (Fila fila : sinCabecera(hoja)) {
                 Optional<Cliente> cliente = sociedad(fila);
                 if (cliente.isPresent()) {
                     leidos.add(new ClienteLeido(hoja.nombre(), fila.numero(), cliente.get()));
                 } else {
-                    omitidas.add(new Omitida(hoja.nombre(), fila.numero(), motivo(fila.celda(0), fila.celda(1))));
+                    omitidas.add(new Omitida(hoja.nombre(), fila.numero(), fila.celda(0),
+                            motivo(fila.celda(0), fila.celda(1))));
                 }
             }
         });
@@ -114,10 +121,24 @@ public final class ImportadorClientes {
             return;
         }
         String titulo = hoja.filas().get(0).celda(columna);
-        if (!Formato.pareceCabecera(titulo, palabras)) {
+        if (!Formato.pareceCabecera(titulo, palabras) && !pareceColumnaDeNif(hoja, columna)) {
             avisos.add("En la hoja «" + hoja.nombre() + "», la columna " + (char) ('A' + columna) + " se titula «"
                     + titulo + "» y ahí se espera el " + esperado + ": comprueba que no se ha movido ninguna columna.");
         }
+    }
+
+    /**
+     * Si el título no lo dice pero lo que hay debajo tiene forma de NIF (8 cifras y una
+     * letra, o una letra, 7 cifras y otra), la columna está bien: solo se titula distinto.
+     */
+    private static boolean pareceColumnaDeNif(Hoja hoja, int columna) {
+        List<Fila> filas = sinCabecera(hoja);
+        long conValor = filas.stream().filter(fila -> !fila.celda(columna).isEmpty()).count();
+        long conForma = filas.stream()
+                .map(fila -> Reglas.normalizarNif(fila.celda(columna)))
+                .filter(nif -> nif.matches("\\d{8}[A-Z]|[A-Z]\\d{7}[A-Z0-9]"))
+                .count();
+        return conValor > 0 && conForma * 2 >= conValor;
     }
 
     private static Optional<Cliente> comercio(Fila fila) {
