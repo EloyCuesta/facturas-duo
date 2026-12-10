@@ -14,6 +14,11 @@ import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -44,7 +49,9 @@ class GeneradorPdfTest {
             assertTrue(texto.contains("Prueba Gómez"));
             assertTrue(texto.contains("12345678-Z"));
             assertTrue(texto.contains("Torrelavega, 25/01/2024"));
-            assertTrue(texto.contains("Nº Factura: 1"));
+            // Etiqueta y número van en columnas, como en el modelo, del que OpenPDF
+            // también extrae «Nº Factura:1» sin espacio.
+            assertTrue(texto.matches("(?s).*Nº Factura: ?1\\b.*"), texto);
             assertTrue(texto.contains("Limpieza de cristales"));
             assertTrue(texto.contains("TOTAL A COBRAR"));
             assertTrue(texto.contains("26,62 €"));
@@ -65,6 +72,26 @@ class GeneradorPdfTest {
         assertTrue(texto.contains("21,03 €"));
         assertTrue(texto.contains("99,99 €"));
         assertTrue(texto.contains("1,00 €"));
+    }
+
+    /** Medidas sacadas de 1-vintage.pdf; los datos son los ficticios de Ejemplos. */
+    @Test
+    void colocaComoElModeloElIvaLaFechaElCorreoYLasCasillas() {
+        Tipografia t = generador.tipografia();
+        Apuntes hoja = new Apuntes();
+        new Plantilla(t).dibujar(hoja, Ejemplos.factura("7", Ejemplos.comercio(), "22.00", "4.62", "26.62",
+                FormaPago.CARGO_A_CUENTA), Ejemplos.empresa(), null);
+
+        assertEquals(130.92f, hoja.x("IVA"), .01f);
+        assertEquals(194.52f, hoja.x("21%"), .01f, "el porcentaje va en la columna de los datos");
+        assertEquals(458.16f, hoja.x("Torrelavega,") + t.ancho("Torrelavega,", true, 11.04f), .01f,
+                "la localidad acaba en el borde de los importes");
+        assertEquals(462.01f, hoja.x("25/01/2024"), .01f);
+        assertEquals(462.01f, hoja.x("7"), .01f, "el número empieza donde la fecha");
+        assertEquals(t.ancho("limpiezas@example.com", false, 11.04f), hoja.subrayadoAzul, .01f,
+                "el subrayado mide lo que el correo");
+        assertEquals(11.04f, hoja.tamano("Cargo a cuenta"), .001f, "cabe sin encogerse");
+        assertEquals(List.of("335.92 4.68 no", "452.43 4.68 sí"), hoja.casillas);
     }
 
     @Test
@@ -181,6 +208,44 @@ class GeneradorPdfTest {
         // La franja gris del total y el marco negro de la empresa, en su sitio.
         assertEquals(new Color(191, 191, 191).getRGB(), hoja.getRGB(400, 680));
         assertEquals(Color.BLACK.getRGB(), hoja.getRGB(103, 120));
+    }
+
+    /** Un lienzo que solo apunta dónde se dibuja cada cosa. */
+    private static final class Apuntes implements Lienzo {
+        final Map<String, float[]> textos = new HashMap<>();
+        final List<String> casillas = new ArrayList<>();
+        float subrayadoAzul;
+
+        @Override
+        public void rectangulo(float x, float arriba, float ancho, float alto, Color color) {
+            if (Color.BLUE.equals(color)) {
+                subrayadoAzul = ancho;
+            }
+        }
+
+        @Override
+        public void casilla(float x, float arriba, float lado, boolean marcada) {
+            casillas.add(String.format(Locale.ROOT, "%.2f %.2f %s", x, lado, marcada ? "sí" : "no"));
+        }
+
+        @Override
+        public void texto(String texto, float x, float lineaBase, boolean negrita, float tamano, Color color) {
+            textos.put(texto, new float[]{x, tamano});
+        }
+
+        @Override
+        public void imagen(Logo logo, float x, float arriba, float ancho, float alto) {
+        }
+
+        float x(String texto) {
+            assertTrue(textos.containsKey(texto), "no se dibujó «" + texto + "»");
+            return textos.get(texto)[0];
+        }
+
+        float tamano(String texto) {
+            assertTrue(textos.containsKey(texto), "no se dibujó «" + texto + "»");
+            return textos.get(texto)[1];
+        }
     }
 
     private Empresa conLogo(Path logo) {
