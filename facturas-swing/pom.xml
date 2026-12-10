@@ -7,7 +7,7 @@
     <groupId>com.facturas</groupId>
     <artifactId>facturas-swing</artifactId>
     <!-- Numérica (x.y.z): jpackage la usa como versión del instalador. -->
-    <version>3.1.1</version>
+    <version>3.1.2</version>
     <name>Facturas Dúo</name>
 
     <properties>
@@ -156,6 +156,8 @@
                         <module>java.security.jgss</module>
                         <module>java.sql</module>
                         <module>java.xml.crypto</module>
+                        <!-- Windows puede activar Java Access Bridge al iniciar Swing. -->
+                        <module>jdk.accessibility</module>
                         <module>jdk.charsets</module>
                         <module>jdk.crypto.ec</module>
                         <module>jdk.localedata</module>

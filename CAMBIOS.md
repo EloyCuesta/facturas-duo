@@ -1,3 +1,8 @@
+# Cambios de la versión 3.1.2
+
+- El instalador incluye Java Access Bridge para que Facturas Dúo arranque en Windows con la accesibilidad de Java activada.
+- GitHub Actions instala y abre el programa con Access Bridge activado antes de publicar la descarga.
+
 # Cambios de la versión 3.1.1
 
 - El instalador incluye un Java más pequeño y usa la carpeta del usuario sin pedir que elijas una ruta.

@@ -51,6 +51,40 @@ jobs:
           unzip -p target/jpackage/facturas-swing.jar META-INF/services/java.sql.Driver | grep -q org.h2.Driver || { echo "Falta la base de datos H2"; exit 1; }
           if unzip -l target/jpackage/facturas-swing.jar | grep -q 'com/mysql/'; then echo "Sobra el driver de MySQL"; exit 1; fi
 
+      - name: Abrir el programa instalado con Java Access Bridge
+        shell: pwsh
+        run: |
+          $installer = Get-Item target/dist/*.exe
+          $testRoot = Join-Path $env:RUNNER_TEMP 'Facturas Duo - prueba de arranque'
+          $installDir = Join-Path $testRoot 'programa'
+          New-Item -ItemType Directory -Path $testRoot | Out-Null
+          $setup = Start-Process -FilePath $installer.FullName -WindowStyle Hidden -Wait -PassThru `
+            -ArgumentList "/quiet /norestart INSTALLDIR=`"$installDir`""
+          if ($setup.ExitCode -ne 0) { throw "Falló la instalación: $($setup.ExitCode)" }
+
+          $exe = Join-Path $installDir 'Facturas Duo.exe'
+          $env:FACTURAS_DATOS = Join-Path $testRoot 'datos'
+          $env:JAVA_TOOL_OPTIONS = '-Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge'
+          $stderr = Join-Path $testRoot 'arranque.log'
+          $launcher = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -RedirectStandardError $stderr
+          try {
+            $deadline = (Get-Date).AddSeconds(30)
+            do {
+              $window = Get-Process -Name 'Facturas Duo' -ErrorAction SilentlyContinue |
+                Where-Object { $_.Path -eq $exe -and $_.MainWindowTitle -eq 'Facturas Dúo' } |
+                Select-Object -First 1
+              if ($window -and (Test-Path -LiteralPath (Join-Path $env:FACTURAS_DATOS 'facturas.mv.db'))) { break }
+              Start-Sleep -Milliseconds 250
+            } until ((Get-Date) -ge $deadline -or $launcher.HasExited)
+            if (-not $window -or -not (Test-Path -LiteralPath (Join-Path $env:FACTURAS_DATOS 'facturas.mv.db'))) {
+              Get-Content -LiteralPath $stderr
+              throw 'Facturas Dúo no abrió la ventana principal con Java Access Bridge.'
+            }
+          } finally {
+            if ($window) { $null = $window.CloseMainWindow() }
+            if (-not $launcher.WaitForExit(5000)) { Stop-Process -Id $launcher.Id }
+          }
+
       - name: Subir como artifact
         uses: actions/upload-artifact@v4
         with:
