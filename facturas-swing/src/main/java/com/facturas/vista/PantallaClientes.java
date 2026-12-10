@@ -21,8 +21,7 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.FlowLayout;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.awt.event.KeyEvent;
 import java.io.File;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -37,9 +36,9 @@ final class PantallaClientes implements Pantalla {
     private final ModeloTabla<Cliente> modelo = new ModeloTabla<Cliente>()
             .columna("Nombre comercial", String.class, Cliente::nombreComercial, 170)
             .columna("Razón social", String.class, Cliente::razonSocial, 170)
-            .columna("NIF", String.class, Cliente::nif, 90)
+            .columna("NIF", String.class, Cliente::nif, 90, 84)
             .columna("Dirección", String.class, Cliente::direccion, 180)
-            .columna("CP", String.class, Cliente::codigoPostal, 55)
+            .columna("CP", String.class, Cliente::codigoPostal, 55, 48)
             .columna("Localidad", String.class, Cliente::localidad, 110)
             .columna("Teléfono", String.class, Cliente::telefono, 90)
             .columna("Email", String.class, Cliente::email, 150);
@@ -52,8 +51,7 @@ final class PantallaClientes implements Pantalla {
         this.contexto = contexto;
         JButton formato = Tema.secundario("Formato de las hojas");
         raiz.add(Tema.cabecera("Clientes",
-                "En la hoja del mes, el cliente tiene que llamarse igual que aquí: nombre comercial o razón social.",
-                formato), BorderLayout.NORTH);
+                "En la hoja del mes, escribe cada cliente igual que aquí.", formato), BorderLayout.NORTH);
 
         JButton nuevo = Tema.primario("Nuevo cliente");
         JButton importar = Tema.secundario("Importar desde Excel…");
@@ -65,7 +63,8 @@ final class PantallaClientes implements Pantalla {
 
         JPanel barra = Tema.tarjeta();
         barra.setLayout(new BorderLayout(10, 0));
-        barra.add(Tema.fila(FlowLayout.LEFT, new JLabel("Buscar"), buscar), BorderLayout.WEST);
+        barra.add(Tema.fila(FlowLayout.LEFT, Tema.rotulo("Buscar", buscar, KeyEvent.VK_B), buscar), BorderLayout.WEST);
+        buscar.setToolTipText("Por nombre comercial, razón social, NIF o localidad. Da igual las tildes.");
         barra.add(Tema.fila(FlowLayout.RIGHT, importar, nuevo), BorderLayout.EAST);
 
         JPanel arriba = new JPanel(new BorderLayout(0, 10));
@@ -86,6 +85,13 @@ final class PantallaClientes implements Pantalla {
         editar.addActionListener(evento -> conSeleccion(this::editar));
         duplicar.addActionListener(evento -> conSeleccion(this::duplicar));
         eliminar.addActionListener(evento -> conSeleccion(this::eliminar));
+        duplicar.setToolTipText("Un cliente nuevo con los mismos datos menos el NIF, por ejemplo para otro local.");
+        tabla.getAccessibleContext().setAccessibleName("Clientes");
+        // Los botones solo se pueden pulsar con un cliente elegido: así se ve qué se puede hacer.
+        List<JButton> conCliente = List.of(editar, duplicar, eliminar);
+        conCliente.forEach(boton -> boton.setEnabled(false));
+        tabla.getSelectionModel().addListSelectionListener(evento ->
+                conCliente.forEach(boton -> boton.setEnabled(tabla.getSelectedRow() >= 0)));
         raiz.add(Tema.fila(FlowLayout.LEFT, editar, duplicar, eliminar), BorderLayout.SOUTH);
 
         buscar.getDocument().addDocumentListener(new DocumentListener() {
@@ -104,14 +110,7 @@ final class PantallaClientes implements Pantalla {
                 filtrar();
             }
         });
-        tabla.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent evento) {
-                if (evento.getClickCount() == 2) {
-                    conSeleccion(PantallaClientes.this::editar);
-                }
-            }
-        });
+        Tema.alAbrirFila(tabla, () -> conSeleccion(this::editar));
     }
 
     @Override
@@ -142,6 +141,9 @@ final class PantallaClientes implements Pantalla {
                 .filter(c -> Textos.sinTildes(String.join(" ", c.nombreComercial(), c.razonSocial(), c.nif(),
                         c.localidad())).contains(texto))
                 .toList();
+        modelo.vacia(todos.isEmpty()
+                ? "Aún no hay clientes. Pulsa «Nuevo cliente» o «Importar desde Excel…»."
+                : "Ningún cliente coincide con «" + buscar.getText().trim() + "».");
         modelo.filas(visibles);
         resumen.setText(visibles.size() == todos.size()
                 ? todos.size() + (todos.size() == 1 ? " cliente" : " clientes")

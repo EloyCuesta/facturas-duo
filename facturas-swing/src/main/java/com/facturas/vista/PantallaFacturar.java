@@ -13,6 +13,7 @@ import com.facturas.importacion.LectorHojas;
 import com.facturas.pdf.Logo;
 import com.facturas.servicio.Facturacion;
 
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -28,9 +29,9 @@ import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.awt.event.KeyEvent;
 import java.io.File;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -59,7 +60,23 @@ final class PantallaFacturar implements Pantalla {
     /** Una fila de la tabla: la revisión y, si ya se intentó generar, lo que pasó. */
     record FilaVista(Revision revision, Facturacion.Resultado resultado) {
         String estado() {
-            return resultado != null ? resultado.mensaje() : revision.mensaje();
+            return resultado != null ? resultado.mensaje() : Correccion.estado(revision);
+        }
+
+        /** Al pasar el ratón por la fila: qué le pasa y qué hacer. */
+        String explicacion() {
+            if (resultado != null) {
+                return resultado.generada() ? "Factura " + revision.fila().numero() + " creada: " + resultado.pdf()
+                        : resultado.mensaje();
+            }
+            return switch (revision.estado()) {
+                case LISTA -> "Se generará la factura " + revision.fila().numero() + " para «"
+                        + revision.cliente().nombreFiscal() + "»: «" + revision.fila().concepto(revision.cliente())
+                        + "». Doble clic o Intro: vista previa.";
+                case YA_GENERADA -> "La factura " + revision.fila().numero() + " ya está en el historial y no se toca, "
+                        + "salvo que marques «Volver a generar…».";
+                case ERROR -> Correccion.estado(revision) + ". " + Correccion.queHacer(revision);
+            };
         }
 
         Color fondo() {
@@ -78,24 +95,27 @@ final class PantallaFacturar implements Pantalla {
 
     private final Contexto contexto;
     private final JPanel raiz = Tema.pantalla();
-    private final JLabel archivoElegido = Tema.seccion("Ningún archivo elegido");
+    private final JLabel archivoElegido = Tema.seccion("Aún no has elegido el Excel del mes");
     private final JButton elegir = Tema.primario("Elegir el Excel del mes…");
     private final JButton releer = Tema.secundario("Volver a leer");
     private final JButton formato = Tema.secundario("Formato de las hojas");
     private final JButton importarClientes = Tema.secundario("Importar clientes…");
     private final JLabel franja = Tema.franja();
     private final ModeloTabla<FilaVista> modelo = new ModeloTabla<FilaVista>()
-            .columna("Fila", Integer.class, f -> f.revision().fila().filaHoja(), 40)
-            .columna("Nº", String.class, f -> f.revision().fila().numero(), 50)
-            .columna("Cliente en la hoja", String.class, f -> f.revision().fila().cliente(), 170)
-            .columna("Cliente encontrado", String.class,
-                    f -> f.revision().cliente() == null ? "" : f.revision().cliente().nombreFiscal(), 170)
+            .columna("Fila", Integer.class, f -> f.revision().fila().filaHoja(), 44)
+            .columna("Nº", String.class, f -> f.revision().fila().numero(), 54, 48)
+            .columna("Cliente en la hoja", String.class, f -> f.revision().fila().cliente(), 160, 100)
+            // El estado va junto al cliente: es lo que se lee al revisar y lo último que se recorta.
+            .columna("Estado", String.class, FilaVista::estado, 270, 190)
+            .columna("Cliente encontrado", String.class, f -> Correccion.clienteEncontrado(f.revision()), 150)
+            .prescindible()
             .columna("Concepto", String.class,
-                    f -> f.revision().cliente() == null ? "" : f.revision().fila().concepto(f.revision().cliente()), 160)
-            .columna("Base", BigDecimal.class, f -> f.revision().fila().base(), 75)
-            .columna("IVA", BigDecimal.class, f -> f.revision().fila().iva(), 70)
-            .columna("Total", BigDecimal.class, f -> f.revision().fila().total(), 80)
-            .columna("Estado", String.class, FilaVista::estado, 210);
+                    f -> f.revision().cliente() == null ? "" : f.revision().fila().concepto(f.revision().cliente()), 140)
+            .prescindible()
+            .columna("Base", BigDecimal.class, f -> f.revision().fila().base(), 80)
+            .columna("IVA", BigDecimal.class, f -> f.revision().fila().iva(), 74)
+            .columna("Total", BigDecimal.class, f -> f.revision().fila().total(), 84)
+            .ayuda(FilaVista::explicacion);
     private final JTable tabla = modelo.crearTabla(FilaVista::fondo);
     private final JLabel resumen = Tema.ayuda(" ");
     private final JTextField fecha = Tema.campo(10);
@@ -129,6 +149,12 @@ final class PantallaFacturar implements Pantalla {
         archivoPanel.add(archivoElegido, BorderLayout.CENTER);
         archivoPanel.add(Tema.fila(FlowLayout.RIGHT, importarClientes, releer, elegir), BorderLayout.EAST);
 
+        // Debajo de la tabla, el recuento y, mientras se lee o se genera, el progreso.
+        JPanel pieTabla = new JPanel(new BorderLayout(12, 0));
+        pieTabla.setOpaque(false);
+        pieTabla.add(resumen, BorderLayout.CENTER);
+        pieTabla.add(progreso, BorderLayout.EAST);
+
         JPanel arriba = new JPanel(new BorderLayout(0, 10));
         arriba.setOpaque(false);
         arriba.add(archivoPanel, BorderLayout.NORTH);
@@ -138,9 +164,10 @@ final class PantallaFacturar implements Pantalla {
         centro.setOpaque(false);
         centro.add(arriba, BorderLayout.NORTH);
         centro.add(new JScrollPane(tabla), BorderLayout.CENTER);
-        centro.add(resumen, BorderLayout.SOUTH);
+        centro.add(pieTabla, BorderLayout.SOUTH);
         raiz.add(centro, BorderLayout.CENTER);
         raiz.add(opciones(), BorderLayout.SOUTH);
+        tabla.getAccessibleContext().setAccessibleName("Filas del Excel del mes");
 
         // La fecha no se propone: se escribe cada mes, para que no salgan facturas con la
         // fecha del día en que se generan sin haberlo decidido.
@@ -151,6 +178,8 @@ final class PantallaFacturar implements Pantalla {
         sustituir.setToolTipText("Se reemplaza el PDF y el registro con la fecha y la forma de pago de ahora.");
         progreso.setStringPainted(true);
         progreso.setVisible(false);
+        progreso.setPreferredSize(new Dimension(260, progreso.getPreferredSize().height));
+        progreso.getAccessibleContext().setAccessibleName("Progreso");
 
         elegir.addActionListener(evento -> elegirArchivo());
         releer.addActionListener(evento -> leerYRevisar());
@@ -162,15 +191,9 @@ final class PantallaFacturar implements Pantalla {
         importarClientes.setVisible(false);
         sustituir.addActionListener(evento -> refrescar());
         vistaPrevia.addActionListener(evento -> vistaPrevia(tabla.getSelectedRow()));
+        vistaPrevia.setToolTipText("Las facturas tal como saldrán, empezando por la fila elegida.");
         generar.addActionListener(evento -> generar());
-        tabla.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent evento) {
-                if (evento.getClickCount() == 2 && tabla.getSelectedRow() >= 0) {
-                    vistaPrevia(tabla.getSelectedRow());
-                }
-            }
-        });
+        Tema.alAbrirFila(tabla, () -> vistaPrevia(tabla.getSelectedRow()));
         refrescar();
     }
 
@@ -182,12 +205,15 @@ final class PantallaFacturar implements Pantalla {
         // en una ventana estrecha y se quedaba en un botón cortado.
         JPanel lineaCarpeta = new JPanel(new BorderLayout(10, 0));
         lineaCarpeta.setOpaque(false);
-        lineaCarpeta.add(Tema.fila(FlowLayout.LEFT, new JLabel("Carpeta")), BorderLayout.WEST);
+        JLabel seGuardan = new JLabel("Se guardan en");
+        seGuardan.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 0)); // como la fila de la fecha
+        lineaCarpeta.add(seGuardan, BorderLayout.WEST);
         lineaCarpeta.add(carpeta, BorderLayout.CENTER);
         JPanel campos = new JPanel(new BorderLayout(0, 8));
         campos.setOpaque(false);
-        campos.add(Tema.fila(FlowLayout.LEFT, new JLabel("Fecha de las facturas"), fecha, Tema.ayuda("dd/mm/aaaa"),
-                new JLabel("   Forma de pago"), formaPago), BorderLayout.NORTH);
+        campos.add(Tema.fila(FlowLayout.LEFT, Tema.rotulo("Fecha de las facturas", fecha, KeyEvent.VK_F), fecha,
+                Tema.ayuda("dd/mm/aaaa"), Tema.rotuloSeparado("Forma de pago", formaPago, KeyEvent.VK_P), formaPago),
+                BorderLayout.NORTH);
         campos.add(lineaCarpeta, BorderLayout.CENTER);
 
         JPanel acciones = new JPanel(new BorderLayout(12, 0));
@@ -270,6 +296,11 @@ final class PantallaFacturar implements Pantalla {
         }
         ocupar(true);
         File elegido = archivo;
+        progreso.setIndeterminate(true);
+        progreso.setString("Leyendo " + elegido.getName() + "…");
+        progreso.setVisible(true);
+        // Si la lectura falla, la tabla vacía lo dice; si va bien, se cambia por el de la hoja leída.
+        modelo.vacia("No se ha podido leer " + elegido.getName() + ". Corrígelo y pulsa «Volver a leer», o elige otro.");
         EnSegundoPlano.hacer(raiz, "No se pudo leer " + elegido.getName(), () -> {
             LectorHojas.Libro libro = ImportadorFacturas.abrir(elegido);
             ImportadorFacturas.Leidas leidas = new ImportadorFacturas().leerConHoja(libro);
@@ -288,6 +319,7 @@ final class PantallaFacturar implements Pantalla {
             archivoElegido.setText(elegido.getName() + "  ·  hoja «" + leido.hoja() + "»"
                     + (leido.clientes() == null ? "" : "  ·  con hojas de clientes"));
             archivoElegido.setToolTipText(elegido.getAbsolutePath());
+            modelo.vacia("La hoja «" + leido.hoja() + "» no tiene ninguna fila con número, cliente e importes.");
         }, () -> {
             ocupar(false);
             refrescar();
@@ -314,6 +346,9 @@ final class PantallaFacturar implements Pantalla {
     }
 
     private void refrescar() {
+        if (archivo == null) {
+            modelo.vacia("Pulsa «Elegir el Excel del mes…»: aquí verás cada fila y si está lista.");
+        }
         List<FilaVista> vistas = new ArrayList<>();
         for (Revision revision : revisiones) {
             vistas.add(new FilaVista(revision, resultados.get(revision.fila().filaHoja())));
@@ -327,7 +362,7 @@ final class PantallaFacturar implements Pantalla {
         long respetadas = resultados.values().stream().filter(Facturacion.Resultado::yaEstabaEnLaCarpeta).count();
         long fallidas = resultados.size() - creadas - respetadas;
         if (archivo == null) {
-            resumen.setText("Aún no hay ningún archivo.");
+            resumen.setText(" ");
         } else if (resultados.isEmpty()) {
             resumen.setText(revisiones.size() + " filas con importes  ·  " + listas + " listas  ·  " + yaGeneradas
                     + " ya generadas  ·  " + errores + " con errores");
@@ -342,6 +377,10 @@ final class PantallaFacturar implements Pantalla {
         generar.setText(aGenerar == 0 ? "Generar facturas"
                 : aGenerar == 1 ? "Generar 1 factura" : "Generar " + aGenerar + " facturas");
         generar.setEnabled(!ocupado && aGenerar > 0);
+        // Con un Excel ya leído, lo siguiente es generar: elegir otro pasa a ser secundario.
+        elegir.setText(archivo == null ? "Elegir el Excel del mes…" : "Elegir otro Excel…");
+        Tema.colorear(elegir, archivo == null ? Tema.PRIMARIO : Tema.SECUNDARIO,
+                archivo == null ? Color.WHITE : Tema.TEXTO);
         vistaPrevia.setEnabled(!ocupado && revisiones.stream().anyMatch(r -> !r.esError()));
         releer.setEnabled(!ocupado && archivo != null);
         importarClientes.setVisible(clientesArchivo != null);
@@ -389,13 +428,15 @@ final class PantallaFacturar implements Pantalla {
         }
         long sinCliente = revisiones.stream().filter(Revision::sinCliente).count();
         if (sinCliente > 0) {
-            avisos.add(sinCliente + (sinCliente == 1 ? " fila tiene" : " filas tienen")
-                    + " un cliente que no está dado de alta, o cuyo nombre no coincide entero con el nombre "
-                    + "comercial o la razón social. " + (clientesPendientes > 0
-                    ? "Si está en las hojas de clientes de este archivo, impórtalas; si no, dalo de alta en «Clientes»."
-                    : "Dalo de alta en «Clientes» y vuelve aquí: se revisa solo."));
+            boolean uno = sinCliente == 1;
+            avisos.add(sinCliente + (uno ? " fila tiene un cliente que no aparece" : " filas tienen clientes que no aparecen")
+                    + " en «Clientes» con ese nombre comercial o razón social. " + (clientesPendientes > 0
+                    ? "Si " + (uno ? "está" : "están") + " en las hojas de clientes de este archivo, impórtalas; si no, "
+                            + (uno ? "dalo" : "dalos") + " de alta en «Clientes»."
+                    : (uno ? "Dalo" : "Dalos") + " de alta en «Clientes» y vuelve: se revisa solo."));
         } else if (errores > 0) {
-            avisos.add("Las filas en rojo no se generarán: la columna Estado dice por qué.");
+            avisos.add("Las filas en rojo no se generarán. La columna «Estado» dice qué falta y en qué celda: "
+                    + "corrige el Excel y pulsa «Volver a leer».");
         }
         Tema.avisar(franja, avisos.isEmpty() ? null : String.join("<br>", avisos), Tema.FONDO_AVISO,
                 Tema.TEXTO_AVISO);
@@ -474,6 +515,7 @@ final class PantallaFacturar implements Pantalla {
         }
 
         ocupar(true);
+        progreso.setIndeterminate(false);
         progreso.setVisible(true);
         progreso.setValue(0);
         progreso.setMaximum(Math.max(1, cuantas));
@@ -565,6 +607,7 @@ final class PantallaFacturar implements Pantalla {
         vistaPrevia.setEnabled(!siNo);
         if (!siNo) {
             progreso.setVisible(false);
+            progreso.setIndeterminate(false);
         }
     }
 }

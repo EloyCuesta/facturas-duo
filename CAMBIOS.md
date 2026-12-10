@@ -1,3 +1,60 @@
+# Cambios de la versión 3.2.0
+
+Repaso del diseño para dejarla como versión final: que todo quepa en la ventana más pequeña,
+que cada fila bloqueada diga dónde se corrige y que se pueda usar entera con el teclado.
+
+## Lo que cambia para quien la usa
+
+- **El nombre y el icono de Facturas Dúo van arriba del menú.** Desaparece la banda de arriba
+  y cada pantalla gana unos 80 px de alto. En la ventana más pequeña (960 × 620), «Facturar
+  el mes» no llegaba a enseñar ninguna fila; ahora enseña cuatro.
+- **El icono de la app** sale en la ventana, en la barra de tareas y en los avisos (antes, la
+  taza de Java). El título de la ventana dice en qué pantalla estás.
+- **Cada fila en rojo dice en qué celda se corrige:** «Falta el número de factura (celda A3)».
+  Si la revisión se para antes de buscar al cliente, «Cliente encontrado» dice «(sin
+  comprobar)» en vez de quedar vacío. Al pasar el ratón por una fila se lee qué hacer.
+- La columna «Estado» va junto al cliente. Si la ventana es estrecha, «Cliente encontrado» y
+  «Concepto» se ocultan en vez de quedar como «C…». Las fechas y los importes ya no se recortan.
+- Mientras se lee el Excel se ve una barra de actividad. Con el Excel ya leído, el botón
+  destacado es «Generar N facturas» y «Elegir otro Excel…» pasa a secundario.
+- **Inicio** destaca el paso que toca (Mi empresa, Clientes o Facturar) y dice el número de la
+  siguiente factura.
+- **Ajustes** se desplaza en la ventana pequeña: los botones de las copias ya no se quedan fuera.
+- En Historial y Clientes, los botones de una factura o de un cliente se activan al elegir una
+  fila. Las tablas vacías explican qué hacer.
+- «Regenerar PDF» avisa de que sustituye el PDF que hay y deja «Cancelar» como opción por defecto.
+- La ventana se abre con un tamaño que cabe en la pantalla, también en un portátil al 150 %.
+
+### Teclado y accesibilidad
+
+- Se ve qué botón o campo tiene el foco: un recuadro oscuro en los botones y un borde azul en
+  los campos.
+- Tab sale de las tablas en vez de ir de celda en celda. Intro hace lo mismo que el doble clic:
+  vista previa en Facturar, abrir el PDF en el historial y editar en Clientes.
+- Las etiquetas van unidas a sus campos para el lector de pantalla, y Alt+letra lleva al campo:
+  Alt+F (fecha) y Alt+P (forma de pago) en Facturar, Alt+C y Alt+E en Historial, Alt+B en Clientes.
+- Los bordes de los campos de texto tienen más contraste (3,7:1).
+
+## Lo que cambia por dentro
+
+- `vista/Tema`: foco visible en botones y campos, y piezas nuevas (`navegacion`, `marca`,
+  `iconos`, `rotulo`, `ruta`, `desplazable`, `alAbrirFila`) con los colores `BORDE_CAMPO` y `FOCO`.
+- `vista/Correccion` (nueva): para cada error de `Revisor`, la celda o la pantalla donde se
+  corrige, con las letras de columna de `Formato`. `Revisor` no cambia.
+- `vista/ModeloTabla`: anchos mínimos por tipo, columnas prescindibles, texto de tabla vacía y
+  explicación por fila.
+- Los iconos de la ventana, en `src/main/resources/com/facturas/vista/` (los mismos que
+  `facturas.ico`).
+- Tests nuevos: `CorreccionTest` (cada error de una fila y el caso de una clienta registrada con
+  guiones en el Nº) y `TemaTest` (foco, Tab, Intro, iconos y contraste).
+
+## Lo que no se ha podido comprobar
+
+- `mvn test` pasa (105 tests) y las pantallas se han revisado en capturas a 960 × 620 y
+  1180 × 760, con la escala al 125 % y al 150 % simulada. Falta probar la app instalada con
+  Windows al 125–150 % de verdad, recorrerla con el teclado y usarla con un lector de pantalla
+  a través de Java Access Bridge.
+
 # Cambios de la versión 3.1.2
 
 - El instalador incluye Java Access Bridge para que Facturas Dúo arranque en Windows con la accesibilidad de Java activada.

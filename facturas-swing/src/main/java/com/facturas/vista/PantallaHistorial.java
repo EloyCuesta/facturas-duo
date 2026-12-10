@@ -4,6 +4,7 @@ import com.facturas.dominio.FacturaGuardada;
 import com.facturas.dominio.FormaPago;
 import com.facturas.dominio.Reglas;
 
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
@@ -18,8 +19,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.awt.event.KeyEvent;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.sql.SQLException;
@@ -35,7 +35,7 @@ final class PantallaHistorial implements Pantalla {
     private final JTextField fecha = Tema.campo(10);
     private final ModeloTabla<FacturaGuardada> modelo = new ModeloTabla<FacturaGuardada>()
             .columna("Nº", String.class, FacturaGuardada::numero, 50)
-            .columna("Fecha", LocalDate.class, FacturaGuardada::fecha, 80)
+            .columna("Fecha", LocalDate.class, FacturaGuardada::fecha, 90)
             .columna("Cliente", String.class, FacturaGuardada::clienteNombre, 200)
             .columna("Concepto", String.class, FacturaGuardada::concepto, 150)
             .columna("Base", BigDecimal.class, FacturaGuardada::base, 80)
@@ -51,17 +51,18 @@ final class PantallaHistorial implements Pantalla {
     PantallaHistorial(Contexto contexto) {
         this.contexto = contexto;
         raiz.add(Tema.cabecera("Facturas generadas",
-                "El historial de PDF creados. Doble clic para abrir una factura."), BorderLayout.NORTH);
+                "El historial de PDF creados. Doble clic o Intro para abrir una factura."), BorderLayout.NORTH);
 
+        // La pista de la fecha va en su propia línea: al lado de los campos no cabía y se cortaba.
         JPanel filtros = Tema.tarjeta();
-        filtros.setLayout(new FlowLayout(FlowLayout.LEFT, 10, 0));
-        filtros.add(new JLabel("Cliente"));
-        filtros.add(cliente);
-        filtros.add(new JLabel("  Nº"));
-        filtros.add(numero);
-        filtros.add(new JLabel("  Fecha"));
-        filtros.add(fecha);
-        filtros.add(Tema.ayuda("  (por ejemplo «/01/2024» para enero)"));
+        filtros.setLayout(new BorderLayout(0, 6));
+        filtros.add(Tema.fila(FlowLayout.LEFT, Tema.rotulo("Cliente", cliente, KeyEvent.VK_C), cliente,
+                Tema.rotuloSeparado("Nº", numero, 0), numero, Tema.rotuloSeparado("Fecha", fecha, KeyEvent.VK_E), fecha),
+                BorderLayout.NORTH);
+        JLabel pista = Tema.ayuda("Basta con una parte: «/01/2024» enseña las de enero de 2024.");
+        pista.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 0));
+        filtros.add(pista, BorderLayout.CENTER);
+        fecha.getAccessibleContext().setAccessibleDescription(pista.getText());
 
         JPanel arriba = new JPanel(new BorderLayout(0, 10));
         arriba.setOpaque(false);
@@ -79,6 +80,12 @@ final class PantallaHistorial implements Pantalla {
         JButton abrirCarpeta = Tema.secundario("Abrir carpeta");
         JButton regenerar = Tema.secundario("Regenerar PDF…");
         JButton quitar = Tema.peligro("Quitar del historial");
+        tabla.getAccessibleContext().setAccessibleName("Facturas generadas");
+        // Los botones solo se pueden pulsar con una factura elegida: así se ve qué se puede hacer.
+        List<JButton> conFactura = List.of(abrirPdf, abrirCarpeta, regenerar, quitar);
+        conFactura.forEach(boton -> boton.setEnabled(false));
+        tabla.getSelectionModel().addListSelectionListener(evento ->
+                conFactura.forEach(boton -> boton.setEnabled(tabla.getSelectedRow() >= 0)));
         abrirPdf.addActionListener(evento -> conSeleccion(f -> Avisos.abrir(raiz, f.pdf())));
         abrirCarpeta.addActionListener(evento -> conSeleccion(f -> Avisos.abrir(raiz, f.pdf().getParent())));
         regenerar.addActionListener(evento -> conSeleccion(this::regenerar));
@@ -106,14 +113,7 @@ final class PantallaHistorial implements Pantalla {
         cliente.getDocument().addDocumentListener(alEscribir);
         numero.getDocument().addDocumentListener(alEscribir);
         fecha.getDocument().addDocumentListener(alEscribir);
-        tabla.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent evento) {
-                if (evento.getClickCount() == 2) {
-                    conSeleccion(f -> Avisos.abrir(raiz, f.pdf()));
-                }
-            }
-        });
+        Tema.alAbrirFila(tabla, () -> conSeleccion(f -> Avisos.abrir(raiz, f.pdf())));
     }
 
     @Override
@@ -130,6 +130,9 @@ final class PantallaHistorial implements Pantalla {
         try {
             List<FacturaGuardada> facturas = contexto.facturas.buscar(cliente.getText(), numero.getText(),
                     fecha.getText());
+            boolean filtrando = !(cliente.getText() + numero.getText() + fecha.getText()).isBlank();
+            modelo.vacia(filtrando ? "Ninguna factura coincide con la búsqueda."
+                    : "Aún no hay facturas. Se guardan aquí al generarlas en «Facturar el mes».");
             modelo.filas(facturas);
             BigDecimal suma = facturas.stream().map(FacturaGuardada::total).reduce(BigDecimal.ZERO, BigDecimal::add);
             resumen.setText(facturas.size() + (facturas.size() == 1 ? " factura" : " facturas")
@@ -156,11 +159,13 @@ final class PantallaHistorial implements Pantalla {
         pregunta.add(new JLabel("<html>Se vuelve a hacer el PDF de la factura <b>" + factura.numero()
                 + "</b> con los datos <b>actuales</b> del cliente y de tu empresa.<br>"
                 + "Se mantienen el número, la fecha (" + factura.fecha().format(ModeloTabla.FECHA)
-                + "), el concepto y los importes.</html>"), BorderLayout.NORTH);
-        pregunta.add(Tema.fila(FlowLayout.LEFT, new JLabel("Forma de pago"), forma), BorderLayout.CENTER);
+                + "), el concepto y los importes.<br>"
+                + "El PDF que hay ahora se sustituye.</html>"), BorderLayout.NORTH);
+        pregunta.add(Tema.fila(FlowLayout.LEFT, Tema.rotulo("Forma de pago", forma, 0), forma), BorderLayout.CENTER);
+        // Sustituye un PDF ya emitido: lo que se elige con Intro es «Cancelar».
         Object[] opciones = {"Regenerar", "Cancelar"};
         int respuesta = JOptionPane.showOptionDialog(raiz, pregunta, "Regenerar PDF", JOptionPane.DEFAULT_OPTION,
-                JOptionPane.QUESTION_MESSAGE, null, opciones, opciones[0]);
+                JOptionPane.QUESTION_MESSAGE, null, opciones, opciones[1]);
         if (respuesta != 0) {
             return;
         }

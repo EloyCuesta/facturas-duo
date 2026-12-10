@@ -15,7 +15,7 @@ import java.awt.FlowLayout;
  */
 final class SelectorCarpeta extends JPanel {
     private final Ajustes ajustes;
-    private final JLabel ruta = new JLabel();
+    private final JLabel ruta = Tema.ruta();
     private final JButton cambiar = Tema.secundario("Cambiar…");
 
     SelectorCarpeta(Ajustes ajustes, boolean conAbrir) {
@@ -25,8 +25,10 @@ final class SelectorCarpeta extends JPanel {
         JPanel botones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         botones.setOpaque(false);
         botones.add(cambiar);
+        cambiar.getAccessibleContext().setAccessibleName("Cambiar la carpeta de las facturas");
         if (conAbrir) {
             JButton abrir = Tema.secundario("Abrir");
+            abrir.getAccessibleContext().setAccessibleName("Abrir la carpeta de las facturas");
             abrir.addActionListener(evento -> Avisos.abrir(this, ajustes.carpetaFacturas()));
             botones.add(abrir);
         }
@@ -40,6 +42,7 @@ final class SelectorCarpeta extends JPanel {
         String texto = ajustes.carpetaFacturas().toString();
         ruta.setText(texto);
         ruta.setToolTipText(texto);
+        cambiar.getAccessibleContext().setAccessibleDescription(texto);
     }
 
     @Override
