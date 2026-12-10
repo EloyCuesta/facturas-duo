@@ -104,4 +104,20 @@ class ReglasTest {
         assertEquals(java.util.List.of("teléfono"), sinTelefono.datosQueFaltan());
         assertTrue(Ejemplos.empresa().estaCompleta());
     }
+
+    @Test
+    void compruebaLaLetraDeDniNieYCif() {
+        assertTrue(Reglas.nifValido("12345678Z"));
+        assertTrue(Reglas.nifValido("12345678-z"));
+        assertTrue(Reglas.nifValido("00000000T"));
+        assertFalse(Reglas.nifValido("12345678A"));
+        assertTrue(Reglas.nifValido("X1234567L"));
+        assertFalse(Reglas.nifValido("X1234567A"));
+        assertTrue(Reglas.nifValido("B39111117"), "CIF de sociedad con dígito de control");
+        assertTrue(Reglas.nifValido("H39000005"), "comunidad de propietarios");
+        assertFalse(Reglas.nifValido("H39000000"));
+        assertTrue(Reglas.nifValido("P3900000E"), "control con letra");
+        assertFalse(Reglas.nifValido(""));
+        assertFalse(Reglas.nifValido("ABC"));
+    }
 }

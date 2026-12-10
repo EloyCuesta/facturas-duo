@@ -103,6 +103,26 @@ class FacturacionTest extends BaseDePrueba {
     }
 
     @Test
+    void unPdfQueYaEstaEnLaCarpetaPeroNoEnElHistorialNoSePisa() throws Exception {
+        // Como una factura de la 2.x: el PDF sigue en la carpeta, pero la 3.0 empezó con el historial vacío.
+        Path antigua = carpeta.resolve("factura_269.pdf");
+        Files.writeString(antigua, "la factura que ya se emitió");
+        List<FilaFactura> filas = List.of(fila("269", "El salon vintage", "21.03", "4.42", "25.45"));
+
+        Facturacion.Resultado sinSustituir = facturacion.generar(filas, FEBRERO, FormaPago.METALICO, carpeta,
+                false, null).get(0);
+        assertFalse(sinSustituir.generada());
+        assertTrue(sinSustituir.mensaje().startsWith("Ya existe factura_269.pdf"), sinSustituir.mensaje());
+        assertEquals("la factura que ya se emitió", Files.readString(antigua));
+        assertEquals(0, facturas.contar());
+
+        Facturacion.Resultado sustituyendo = facturacion.generar(filas, FEBRERO, FormaPago.METALICO, carpeta,
+                true, null).get(0);
+        assertTrue(sustituyendo.generada());
+        assertEquals(1, facturas.contar());
+    }
+
+    @Test
     void siLaBaseDeDatosFallaElPdfAnteriorVuelveASuSitio() throws Exception {
         Path destino = carpeta.resolve("factura_9.pdf");
         Files.writeString(destino, "el PDF de antes");

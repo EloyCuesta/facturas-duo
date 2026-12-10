@@ -110,8 +110,22 @@ class ImportadorFacturasTest {
 
         Path sinEjemplo = new HojasDePrueba().hoja("Hoja3", new Object[]{"x"}).xlsx(carpeta, "sin.xlsx");
         IOException error = assertThrows(IOException.class, () -> importador.leer(sinEjemplo.toFile()));
-        assertEquals("El archivo no tiene la hoja «ejemplo» ni ninguna hoja con las columnas «Nº» y «Cliente».",
-                error.getMessage());
+        assertEquals("No se encuentra la hoja de facturas. Tiene que llamarse «ejemplo» o tener una fila con «Nº» "
+                + "en la columna A y «Cliente» en la B. El archivo tiene la hoja «Hoja3».", error.getMessage());
+    }
+
+    @Test
+    void avisaSiLasColumnasDeImportesNoSonLasQueTocan() throws Exception {
+        Path archivo = new HojasDePrueba().hoja("ejemplo",
+                        new Object[]{"Nº", "Cliente", "Base imponible", "Fecha", "IVA", "Tarifa", "Total"},
+                        new Object[]{1, "Bar Uno", 10, "01/06", 2.1, "", 12.1})
+                .xlsx(carpeta, "movida.xlsx");
+
+        ImportadorFacturas.Leidas leidas = importador.leerConHoja(archivo.toFile());
+
+        assertEquals(List.of("La columna D se titula «Fecha» y ahí se espera el IVA: comprueba que no se ha "
+                + "movido ninguna columna.", "La columna F se titula «Tarifa» y ahí se espera el total: comprueba "
+                + "que no se ha movido ninguna columna."), leidas.avisos());
     }
 
     /**
@@ -152,6 +166,7 @@ class ImportadorFacturasTest {
         ImportadorFacturas.Leidas leidas = importador.leerConHoja(archivo.toFile());
 
         assertEquals("Hoja3", leidas.hoja());
+        assertEquals(List.of(), leidas.avisos(), "las columnas están en su sitio");
         List<FilaFactura> filas = leidas.filas();
         assertEquals(List.of("269", "270", "271"), filas.stream().map(FilaFactura::numero).toList());
         assertEquals(new BigDecimal("4.42"), filas.get(0).iva(), "21,03 × 0,21 = 4,4163");

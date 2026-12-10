@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -94,6 +95,31 @@ class ImportadorClientesTest {
     void avisaSiNoHayNingunaDeLasDosHojas() throws Exception {
         Path archivo = new HojasDePrueba().hoja("clientes", new Object[]{"x"}).xlsx(carpeta, "x.xlsx");
         IOException error = assertThrows(IOException.class, () -> importador.leer(archivo.toFile()));
-        assertEquals("El archivo no tiene las hojas «comercios» ni «sociedades».", error.getMessage());
+        assertEquals("El archivo no tiene las hojas «comercios» ni «sociedades». Tiene la hoja «clientes». "
+                + "Renombra la hoja de clientes o descarga la plantilla en «Formato de las hojas».", error.getMessage());
+    }
+
+    @Test
+    void diceDeQueFilaSaleCadaClienteYPorQueSeOmiteUna() throws Exception {
+        ClientesLeidos leidos = importador.leer(libro().xlsx(carpeta, "clientes.xlsx").toFile());
+
+        assertEquals("hoja «comercios», fila 2", leidos.leidos().get(0).donde());
+        assertEquals("hoja «sociedades», fila 3", leidos.leidos().get(2).donde());
+        assertEquals(List.of(new ImportadorClientes.Omitida("comercios", 3, "Sin NIF")), leidos.omitidasDetalle());
+        assertEquals(List.of(), leidos.avisos());
+    }
+
+    @Test
+    void avisaSiLaColumnaDelNifNoEsLaQueToca() throws Exception {
+        Path archivo = new HojasDePrueba()
+                .hoja("comercios",
+                        new Object[]{"Nombre comercial", "Nombre", "Apellidos", "Teléfono", "NIF"},
+                        new Object[]{"Bar Uno", "Ana", "Prueba", "600000000", "00000000T"})
+                .xlsx(carpeta, "movida.xlsx");
+
+        ClientesLeidos leidos = importador.leer(archivo.toFile());
+
+        assertEquals(List.of("En la hoja «comercios», la columna D se titula «Teléfono» y ahí se espera el NIF: "
+                + "comprueba que no se ha movido ninguna columna."), leidos.avisos());
     }
 }

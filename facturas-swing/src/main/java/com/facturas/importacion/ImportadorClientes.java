@@ -1,6 +1,7 @@
 package com.facturas.importacion;
 
 import com.facturas.dominio.Cliente;
+import com.facturas.dominio.ClienteLeido;
 import com.facturas.dominio.Reglas;
 import com.facturas.dominio.Textos;
 import com.facturas.importacion.LectorHojas.Fila;
@@ -29,8 +30,23 @@ public final class ImportadorClientes {
     public static final String HOJA_COMERCIOS = "comercios";
     public static final String HOJA_SOCIEDADES = "sociedades";
 
-    /** @param omitidas filas con datos a las que les falta el nombre o el NIF */
-    public record ClientesLeidos(List<Cliente> clientes, int omitidas) {
+    /** Una fila con datos que no se importa, y por qué. */
+    public record Omitida(String hoja, int fila, String motivo) {
+    }
+
+    /**
+     * @param leidos   los clientes, con la hoja y la fila de las que salen
+     * @param omitidasDetalle filas con datos a las que les falta el nombre o el NIF
+     * @param avisos   columnas que no parecen estar en su sitio
+     */
+    public record ClientesLeidos(List<ClienteLeido> leidos, List<Omitida> omitidasDetalle, List<String> avisos) {
+        public List<Cliente> clientes() {
+            return leidos.stream().map(ClienteLeido::cliente).toList();
+        }
+
+        public int omitidas() {
+            return omitidasDetalle.size();
+        }
     }
 
     public ClientesLeidos leer(File archivo) throws IOException {
@@ -38,24 +54,70 @@ public final class ImportadorClientes {
             throw new IOException("Los clientes se importan desde un Excel o un .ods, no desde un CSV.");
         }
         Libro libro = LectorHojas.leer(archivo);
+        if (!tieneClientes(libro)) {
+            throw new IOException("El archivo no tiene las hojas «" + HOJA_COMERCIOS + "» ni «" + HOJA_SOCIEDADES
+                    + "». Tiene " + LectorHojas.nombres(libro) + ". Renombra la hoja de clientes o descarga la "
+                    + "plantilla en «Formato de las hojas».");
+        }
+        return leer(libro);
+    }
+
+    /** Si el libro trae alguna de las dos hojas de clientes. */
+    public static boolean tieneClientes(Libro libro) {
+        return libro.hoja(HOJA_COMERCIOS).isPresent() || libro.hoja(HOJA_SOCIEDADES).isPresent();
+    }
+
+    /** Lee las hojas de clientes de un libro ya abierto (vacío si no las tiene). */
+    public ClientesLeidos leer(Libro libro) {
         Optional<Hoja> comercios = libro.hoja(HOJA_COMERCIOS);
         Optional<Hoja> sociedades = libro.hoja(HOJA_SOCIEDADES);
-        if (comercios.isEmpty() && sociedades.isEmpty()) {
-            throw new IOException("El archivo no tiene las hojas «" + HOJA_COMERCIOS + "» ni «"
-                    + HOJA_SOCIEDADES + "».");
-        }
 
-        List<Cliente> clientes = new ArrayList<>();
-        int omitidas = 0;
-        for (Fila fila : sinCabecera(comercios)) {
-            Optional<Cliente> cliente = comercio(fila);
-            if (cliente.isPresent()) clientes.add(cliente.get()); else omitidas++;
+        List<ClienteLeido> leidos = new ArrayList<>();
+        List<Omitida> omitidas = new ArrayList<>();
+        List<String> avisos = new ArrayList<>();
+        comercios.ifPresent(hoja -> {
+            avisarColumna(hoja, 3, "NIF", avisos, "nif", "cif", "dni", "nie");
+            for (Fila fila : sinCabecera(hoja)) {
+                Optional<Cliente> cliente = comercio(fila);
+                if (cliente.isPresent()) {
+                    leidos.add(new ClienteLeido(hoja.nombre(), fila.numero(), cliente.get()));
+                } else {
+                    omitidas.add(new Omitida(hoja.nombre(), fila.numero(), motivo(fila.celda(0), fila.celda(3))));
+                }
+            }
+        });
+        sociedades.ifPresent(hoja -> {
+            avisarColumna(hoja, 1, "NIF", avisos, "nif", "cif", "dni", "nie");
+            for (Fila fila : sinCabecera(hoja)) {
+                Optional<Cliente> cliente = sociedad(fila);
+                if (cliente.isPresent()) {
+                    leidos.add(new ClienteLeido(hoja.nombre(), fila.numero(), cliente.get()));
+                } else {
+                    omitidas.add(new Omitida(hoja.nombre(), fila.numero(), motivo(fila.celda(0), fila.celda(1))));
+                }
+            }
+        });
+        return new ClientesLeidos(List.copyOf(leidos), List.copyOf(omitidas), List.copyOf(avisos));
+    }
+
+    private static String motivo(String nombre, String nif) {
+        if (nombre.isEmpty() && Reglas.normalizarNif(nif).isEmpty()) {
+            return "Sin nombre ni NIF";
         }
-        for (Fila fila : sinCabecera(sociedades)) {
-            Optional<Cliente> cliente = sociedad(fila);
-            if (cliente.isPresent()) clientes.add(cliente.get()); else omitidas++;
+        return nombre.isEmpty() ? "Sin nombre" : "Sin NIF";
+    }
+
+    /** Si el título de una columna clave no es el esperado, seguramente se ha movido una columna. */
+    private static void avisarColumna(Hoja hoja, int columna, String esperado, List<String> avisos,
+                                      String... palabras) {
+        if (hoja.filas().isEmpty()) {
+            return;
         }
-        return new ClientesLeidos(clientes, omitidas);
+        String titulo = hoja.filas().get(0).celda(columna);
+        if (!Formato.pareceCabecera(titulo, palabras)) {
+            avisos.add("En la hoja «" + hoja.nombre() + "», la columna " + (char) ('A' + columna) + " se titula «"
+                    + titulo + "» y ahí se espera el " + esperado + ": comprueba que no se ha movido ninguna columna.");
+        }
     }
 
     private static Optional<Cliente> comercio(Fila fila) {
@@ -81,8 +143,8 @@ public final class ImportadorClientes {
                 poblacion.codigoPostal(), poblacion.localidad(), fila.celda(4), email(fila.celda(5))));
     }
 
-    private static List<Fila> sinCabecera(Optional<Hoja> hoja) {
-        List<Fila> filas = hoja.map(Hoja::filas).orElse(List.of());
+    private static List<Fila> sinCabecera(Hoja hoja) {
+        List<Fila> filas = hoja.filas();
         return filas.isEmpty() ? filas : filas.subList(1, filas.size());
     }
 

@@ -2,6 +2,7 @@ package com.facturas.vista;
 
 import com.facturas.datos.ClienteRepositorio;
 import com.facturas.dominio.Cliente;
+import com.facturas.dominio.ComprobacionClientes;
 import com.facturas.dominio.Textos;
 import com.facturas.importacion.ImportadorClientes;
 
@@ -18,6 +19,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -25,6 +27,7 @@ import java.io.File;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** Los clientes: buscar, dar de alta, editar e importar desde su Excel. */
 final class PantallaClientes implements Pantalla {
@@ -53,14 +56,17 @@ final class PantallaClientes implements Pantalla {
 
         JButton nuevo = Tema.primario("Nuevo cliente");
         JButton importar = Tema.secundario("Importar desde Excel…");
+        JButton formato = Tema.secundario("Formato de las hojas");
         nuevo.addActionListener(evento -> nuevo());
         importar.addActionListener(evento -> importar());
-        importar.setToolTipText("Lee las hojas «comercios» y «sociedades». Si el NIF ya existe, se actualiza.");
+        formato.addActionListener(evento -> DialogoFormato.mostrar(raiz, contexto.ajustes));
+        importar.setToolTipText("Lee las hojas «comercios» y «sociedades» y enseña qué va a cambiar antes de guardar.");
+        formato.setToolTipText("Qué columnas tiene que tener cada hoja, y una plantilla de Excel para descargar.");
 
         JPanel barra = Tema.tarjeta();
         barra.setLayout(new BorderLayout(10, 0));
         barra.add(Tema.fila(FlowLayout.LEFT, new JLabel("Buscar"), buscar), BorderLayout.WEST);
-        barra.add(Tema.fila(FlowLayout.RIGHT, importar, nuevo), BorderLayout.EAST);
+        barra.add(Tema.fila(FlowLayout.RIGHT, formato, importar, nuevo), BorderLayout.EAST);
 
         JPanel arriba = new JPanel(new BorderLayout(0, 10));
         arriba.setOpaque(false);
@@ -210,19 +216,46 @@ final class PantallaClientes implements Pantalla {
         }
         File archivo = selector.getSelectedFile();
         contexto.ajustes.ultimaCarpetaHojas(archivo.toPath().getParent());
-        EnSegundoPlano.hacer(raiz, "No se pudieron importar los clientes de " + archivo.getName() + ".", () -> {
+        EnSegundoPlano.hacer(raiz, "No se pudieron leer los clientes de " + archivo.getName() + ".", () -> {
             ImportadorClientes.ClientesLeidos leidos = new ImportadorClientes().leer(archivo);
-            return contexto.clientes.importar(leidos.clientes(), leidos.omitidas());
-        }, this::importados, null);
+            return new Comprobado(leidos, contexto.clientes.comprobar(leidos.leidos()));
+        }, comprobado -> confirmarEImportar(raiz, contexto, archivo.getName(), comprobado, this::importados), null);
+    }
+
+    /** Lo leído de la hoja y lo que pasaría al importarlo. */
+    record Comprobado(ImportadorClientes.ClientesLeidos leidos, List<ComprobacionClientes.Resultado> resultados) {
+    }
+
+    /**
+     * Enseña la comprobación y, si se confirma, importa. Lo usan Clientes y Facturar
+     * (cuando el Excel del mes trae también las hojas de clientes).
+     */
+    static void confirmarEImportar(Component padre, Contexto contexto, String origen, Comprobado comprobado,
+                                   Consumer<ClienteRepositorio.Importacion> alTerminar) {
+        if (comprobado.leidos().leidos().isEmpty() && comprobado.leidos().omitidas() == 0) {
+            Avisos.atencion(padre, "Las hojas de clientes de " + origen + " están vacías.");
+            return;
+        }
+        if (!DialogoImportarClientes.confirmar(padre, origen, comprobado.leidos(), comprobado.resultados())) {
+            return;
+        }
+        EnSegundoPlano.hacer(padre, "No se pudieron importar los clientes de " + origen + ".",
+                () -> contexto.clientes.importar(comprobado.leidos().leidos(), comprobado.leidos().omitidas()),
+                alTerminar, null);
     }
 
     private void importados(ClienteRepositorio.Importacion resultado) {
         cargar();
+        Avisos.info(raiz, resumenImportacion(resultado));
+    }
+
+    static String resumenImportacion(ClienteRepositorio.Importacion resultado) {
         String mensaje = "Clientes nuevos: " + resultado.creados()
-                + "\nClientes actualizados: " + resultado.actualizados();
+                + "\nClientes actualizados: " + resultado.actualizados()
+                + "\nSin cambios: " + resultado.sinCambios();
         if (resultado.omitidos() > 0) {
-            mensaje += "\nFilas sin nombre o sin NIF (no se han importado): " + resultado.omitidos();
+            mensaje += "\nFilas que no se han importado (sin nombre, sin NIF o NIF repetido): " + resultado.omitidos();
         }
-        Avisos.info(raiz, mensaje);
+        return mensaje;
     }
 }

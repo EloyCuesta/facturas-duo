@@ -1,3 +1,57 @@
+# Cambios de la versión 3.1.0
+
+Para empezar a usarla ya: que el Excel se lea a la primera, que importar clientes no
+estropee nada sin avisar, y dos arreglos tras revisar la 3.0.
+
+## Lo que cambia para quien la usa
+
+- **«Formato de las hojas»** en Facturar y en Clientes: qué hojas y columnas se leen, y un
+  botón para guardar una **plantilla de Excel** (hojas `ejemplo`, `comercios`, `sociedades`
+  con una fila de ejemplo, e `instrucciones`).
+- **Mensajes de formato que ayudan:** si no está la hoja, dice qué hojas tiene el archivo; si
+  el título de la columna del IVA, del total o del NIF no es el esperado, avisa de que
+  seguramente se ha movido una columna.
+- **Importar clientes enseña antes qué va a pasar:** nuevos, qué datos cambian en los que ya
+  existían («Dirección: «C/ Luz 2» → «C/ Luz 4»»), filas que no se importan y por qué (con su
+  hoja y fila), y lo que conviene revisar: NIF con la letra mal, sin dirección, código postal
+  raro, email raro y dos clientes que se llamarían igual. Nada se guarda hasta «Importar».
+- **Una celda vacía en la hoja ya no borra datos** de un cliente al actualizarlo.
+- **Un NIF repetido en la hoja** ya no pisa en silencio a la fila anterior: se importa la
+  primera y la otra se señala.
+- **Facturar con el Excel que trae los clientes:** si el archivo del mes tiene también las
+  hojas `comercios`/`sociedades`, lo dice, cuenta cuántos clientes son nuevos o tienen
+  cambios y deja importarlos con «Importar clientes del archivo». Un cliente no encontrado
+  que está en esas hojas dice «está en la hoja «comercios», fila 12, sin importar».
+- «Hay 2 clientes con ese nombre» ahora dice sus NIF.
+- **No se pisan facturas ya emitidas que no están en el historial.** La 3.0 empezó con el
+  historial vacío, así que un `factura_269.pdf` de la 2.x se habría sustituido sin avisar por
+  uno con la fecha de hoy. Ahora, si el PDF ya está en la carpeta, no se toca salvo que se
+  marque «Volver a generar…».
+- **Copia de seguridad también al generar facturas**, no solo al cerrar: si Windows se apaga
+  con la app abierta, la de al cerrar no llega a hacerse.
+
+## Lo que cambia por dentro
+
+- Nuevos: `dominio/ComprobacionClientes` (lo que pasará al importar; la pantalla lo enseña y
+  el repositorio lo usa para guardar), `dominio/ClienteLeido` (cliente + hoja + fila),
+  `importacion/Formato` (las columnas, en un solo sitio), `importacion/PlantillaExcel`,
+  `vista/DialogoFormato`, `vista/DialogoImportarClientes`.
+- `Reglas.nifValido`: letra de DNI y NIE, dígito o letra de control de CIF.
+- `ImportadorClientes` y `ImportadorFacturas` leen de un libro ya abierto (Facturar abre el
+  Excel una vez para las facturas y los clientes) y devuelven avisos de formato.
+- `ClienteRepositorio.importar` recibe `ClienteLeido` y devuelve también los sin cambios.
+- `Revisor` puede recibir los clientes del mismo archivo.
+- Tests nuevos: `ComprobacionClientesTest`, `PlantillaExcelTest`, NIF en `ReglasTest`, avisos
+  de columnas en los importadores, el cliente del archivo en `RevisorTest` y el PDF que ya
+  existe en `FacturacionTest`.
+
+## Lo que no se ha podido comprobar
+
+- `mvn test` no se ha podido ejecutar aquí (sin acceso a Maven Central). Los tests de
+  `dominio` (27) se han ejecutado y pasan; todo el código compila. Hay que pasar `mvn test`
+  antes de etiquetar.
+- Las pantallas nuevas no se han visto en Windows.
+
 # Cambios de la versión 3.0.0
 
 Para usarla sin más: **ya no hace falta MySQL**. El instalador es una sola descarga que

@@ -1,7 +1,8 @@
 package com.facturas.datos;
 
 import com.facturas.dominio.Cliente;
-import com.facturas.dominio.Reglas;
+import com.facturas.dominio.ClienteLeido;
+import com.facturas.dominio.ComprobacionClientes;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -19,8 +20,11 @@ public final class ClienteRepositorio {
     private static final String COLUMNAS =
             "id, nombre, razon_social, nif, direccion, codigo_postal, localidad, telefono, email";
 
-    /** @param omitidos filas de la hoja sin nombre o sin NIF */
-    public record Importacion(int creados, int actualizados, int omitidos) {
+    /**
+     * @param sinCambios clientes que ya estaban igual
+     * @param omitidos   filas de la hoja sin nombre o sin NIF, o con un NIF repetido en la hoja
+     */
+    public record Importacion(int creados, int actualizados, int sinCambios, int omitidos) {
     }
 
     private final BaseDatos db;
@@ -70,30 +74,38 @@ public final class ClienteRepositorio {
     }
 
     /**
-     * Guarda los clientes leídos de una hoja, todos o ninguno. Un cliente cuyo NIF
-     * ya existe (sin contar guiones ni espacios) se actualiza con los datos de la hoja.
+     * Guarda los clientes leídos de una hoja, todos o ninguno, tal como dice
+     * {@link ComprobacionClientes}: un cliente cuyo NIF ya existe (sin contar guiones
+     * ni espacios) se actualiza con los datos de la hoja, sin borrar lo que la hoja
+     * trae vacío; un NIF repetido en la hoja solo se importa la primera vez.
      */
-    public Importacion importar(List<Cliente> leidos, int omitidos) throws SQLException {
+    public Importacion importar(List<ClienteLeido> leidos, int omitidos) throws SQLException {
         return db.enTransaccion(conexion -> {
-            Map<String, Integer> idPorNif = new HashMap<>();
-            for (Cliente existente : todos(conexion)) {
-                idPorNif.put(Reglas.normalizarNif(existente.nif()), existente.id());
-            }
             int creados = 0;
             int actualizados = 0;
-            for (Cliente cliente : leidos) {
-                String nif = Reglas.normalizarNif(cliente.nif());
-                Integer id = idPorNif.get(nif);
-                Cliente guardado = guardar(conexion, cliente.conNif(nif).conId(id == null ? 0 : id));
-                if (id == null) {
-                    creados++;
-                    idPorNif.put(nif, guardado.id());
-                } else {
-                    actualizados++;
+            int sinCambios = 0;
+            int repetidos = 0;
+            for (ComprobacionClientes.Resultado resultado : ComprobacionClientes.comprobar(leidos, todos(conexion))) {
+                switch (resultado.tipo()) {
+                    case NUEVO -> {
+                        guardar(conexion, resultado.queda());
+                        creados++;
+                    }
+                    case ACTUALIZA -> {
+                        guardar(conexion, resultado.queda());
+                        actualizados++;
+                    }
+                    case SIN_CAMBIOS -> sinCambios++;
+                    case REPETIDO -> repetidos++;
                 }
             }
-            return new Importacion(creados, actualizados, omitidos);
+            return new Importacion(creados, actualizados, sinCambios, omitidos + repetidos);
         });
+    }
+
+    /** Lo que pasaría al importar estos clientes, sin guardar nada. */
+    public List<ComprobacionClientes.Resultado> comprobar(List<ClienteLeido> leidos) throws SQLException {
+        return ComprobacionClientes.comprobar(leidos, todos());
     }
 
     private static List<Cliente> todos(Connection conexion) throws SQLException {

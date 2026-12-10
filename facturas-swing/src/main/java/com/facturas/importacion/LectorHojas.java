@@ -72,6 +72,17 @@ public final class LectorHojas {
     private LectorHojas() {
     }
 
+    /** «Hoja1», «Hoja2» y «Hoja3», para decir qué hojas tiene un archivo. */
+    public static String nombres(Libro libro) {
+        if (libro.hojas().isEmpty()) {
+            return "ninguna hoja";
+        }
+        List<String> nombres = libro.hojas().keySet().stream().map(nombre -> "«" + nombre + "»").toList();
+        String lista = nombres.size() == 1 ? nombres.get(0)
+                : String.join(", ", nombres.subList(0, nombres.size() - 1)) + " y " + nombres.get(nombres.size() - 1);
+        return (nombres.size() == 1 ? "la hoja " : "las hojas ") + lista;
+    }
+
     public static boolean esCsv(File archivo) {
         return extension(archivo).equals("csv");
     }

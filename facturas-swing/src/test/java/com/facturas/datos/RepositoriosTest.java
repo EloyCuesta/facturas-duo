@@ -2,6 +2,7 @@ package com.facturas.datos;
 
 import com.facturas.Ejemplos;
 import com.facturas.dominio.Cliente;
+import com.facturas.dominio.ClienteLeido;
 import com.facturas.dominio.DatosFactura;
 import com.facturas.dominio.Empresa;
 import com.facturas.dominio.FacturaGuardada;
@@ -56,17 +57,25 @@ class RepositoriosTest extends BaseDePrueba {
     @Test
     void importarActualizaPorNifSinContarGuionesNiEspacios() throws Exception {
         ClienteRepositorio clientes = new ClienteRepositorio(db);
-        Cliente existente = clientes.guardar(new Cliente(0, "Bar Uno", "", "12345678-Z", "C/ Vieja", "", "", "", ""));
+        Cliente existente = clientes.guardar(new Cliente(0, "Bar Uno", "", "12345678-Z", "C/ Vieja", "", "", "",
+                "bar@example.com"));
 
         ClienteRepositorio.Importacion resultado = clientes.importar(List.of(
-                new Cliente(0, "Bar Uno", "Ana Prueba", "12345678 z", "C/ Nueva", "39300", "Torrelavega", "", ""),
-                Ejemplos.comunidad().conId(0)), 2);
+                new ClienteLeido("comercios", 2,
+                        new Cliente(0, "Bar Uno", "Ana Prueba", "12345678 z", "C/ Nueva", "39300", "Torrelavega", "", "")),
+                new ClienteLeido("sociedades", 2, Ejemplos.comunidad().conId(0)),
+                new ClienteLeido("sociedades", 3, Ejemplos.comunidad().conId(0))), 2);
 
-        assertEquals(new ClienteRepositorio.Importacion(1, 1, 2), resultado);
+        assertEquals(new ClienteRepositorio.Importacion(1, 1, 0, 3), resultado);
         Cliente actualizado = clientes.porId(existente.id()).orElseThrow();
         assertEquals("C/ Nueva", actualizado.direccion());
         assertEquals("12345678Z", actualizado.nif());
+        assertEquals("bar@example.com", actualizado.email(), "una celda vacía en la hoja no borra el email");
         assertEquals(2, clientes.contar());
+
+        ClienteRepositorio.Importacion otraVez = clientes.importar(List.of(
+                new ClienteLeido("sociedades", 2, Ejemplos.comunidad().conId(0))), 0);
+        assertEquals(new ClienteRepositorio.Importacion(0, 0, 1, 0), otraVez);
     }
 
     @Test

@@ -38,8 +38,12 @@ public final class ImportadorFacturas {
     public static final String HOJA = "ejemplo";
     private static final Set<String> CABECERA_NUMERO = Set.of("n", "no", "numero", "nfactura", "numerofactura");
 
-    /** Las facturas y la hoja de la que salen, para decirlo en pantalla. */
-    public record Leidas(String hoja, List<FilaFactura> filas) {
+    /**
+     * Las facturas, la hoja de la que salen y lo que conviene revisar del formato.
+     *
+     * @param avisos columnas que no parecen estar en su sitio, cabecera no encontrada…
+     */
+    public record Leidas(String hoja, List<FilaFactura> filas, List<String> avisos) {
     }
 
     public List<FilaFactura> leer(File archivo) throws IOException {
@@ -47,13 +51,54 @@ public final class ImportadorFacturas {
     }
 
     public Leidas leerConHoja(File archivo) throws IOException {
+        return leerConHoja(abrir(archivo));
+    }
+
+    /** Abre el libro del mes (para leer de él las facturas y, si las trae, las hojas de clientes). */
+    public static LectorHojas.Libro abrir(File archivo) throws IOException {
         if (LectorHojas.esCsv(archivo)) {
             throw new IOException("Las facturas se importan desde un Excel (.xlsx, .xls) o un .ods, no desde un CSV.");
         }
-        Hoja hoja = hojaDeFacturas(LectorHojas.leer(archivo))
-                .orElseThrow(() -> new IOException("El archivo no tiene la hoja «" + HOJA
-                        + "» ni ninguna hoja con las columnas «Nº» y «Cliente»."));
-        return new Leidas(hoja.nombre(), leer(hoja));
+        return LectorHojas.leer(archivo);
+    }
+
+    /** Lee la hoja de facturas de un libro ya abierto. */
+    public Leidas leerConHoja(LectorHojas.Libro libro) throws IOException {
+        Hoja hoja = hojaDeFacturas(libro)
+                .orElseThrow(() -> new IOException("No se encuentra la hoja de facturas. Tiene que llamarse «"
+                        + HOJA + "» o tener una fila con «Nº» en la columna A y «Cliente» en la B. El archivo tiene "
+                        + LectorHojas.nombres(libro) + "."));
+        return new Leidas(hoja.nombre(), leer(hoja), avisos(hoja));
+    }
+
+    /**
+     * Si los títulos de las columnas de importes no son los esperados, seguramente
+     * se ha insertado o movido una columna y se estarían copiando importes que no son.
+     */
+    static List<String> avisos(Hoja hoja) {
+        List<String> avisos = new ArrayList<>();
+        int cabecera = indiceCabecera(hoja.filas());
+        if (cabecera < 0) {
+            if (!hoja.filas().isEmpty()) {
+                avisos.add("La hoja «" + hoja.nombre() + "» no tiene una fila con «Nº» y «Cliente»: se ha tomado la "
+                        + "fila " + hoja.filas().get(0).numero() + " como cabecera.");
+            }
+            return avisos;
+        }
+        Fila titulos = hoja.filas().get(cabecera);
+        avisarColumna(titulos, 2, "la base imponible", avisos, "base", "importe", "neto");
+        avisarColumna(titulos, 3, "el IVA", avisos, "iva", "cuota", "impuesto");
+        avisarColumna(titulos, 5, "el total", avisos, "total");
+        return avisos;
+    }
+
+    private static void avisarColumna(Fila titulos, int columna, String esperado, List<String> avisos,
+                                      String... palabras) {
+        String titulo = titulos.celda(columna);
+        if (!Formato.pareceCabecera(titulo, palabras)) {
+            avisos.add("La columna " + (char) ('A' + columna) + " se titula «" + titulo + "» y ahí se espera "
+                    + esperado + ": comprueba que no se ha movido ninguna columna.");
+        }
     }
 
     static Optional<Hoja> hojaDeFacturas(LectorHojas.Libro libro) {
