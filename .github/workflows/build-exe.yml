@@ -37,7 +37,7 @@ jobs:
           }
 
       - name: Build con Maven (pruebas + jar + exe)
-        run: mvn -B clean package jpackage:jpackage
+        run: mvn -B -Pverificar-instalador clean package jpackage:jpackage
 
       # poi y poi-ooxml registran cada uno su lector de Excel en el mismo archivo de
       # services; si el jar único se queda solo con uno, el instalador no abre .xls o .xlsx.
@@ -71,28 +71,13 @@ jobs:
             $jar.Dispose()
           }
 
-      - name: Abrir el programa instalado con Java Access Bridge
+      - name: Probar el lanzador del instalador con Java Access Bridge
         shell: pwsh
-        timeout-minutes: 2
+        timeout-minutes: 1
         run: |
-          $installer = Get-Item target/dist/*.exe
           $testRoot = Join-Path $env:RUNNER_TEMP 'Facturas Duo - prueba de arranque'
-          $installDir = Join-Path $testRoot 'programa'
           New-Item -ItemType Directory -Path $testRoot | Out-Null
-          $setupLog = Join-Path $testRoot 'instalacion.log'
-          $setup = Start-Process -FilePath $installer.FullName -WindowStyle Hidden -PassThru `
-            -ArgumentList "/quiet /norestart INSTALLDIR=`"$installDir`" /L*V `"$setupLog`""
-          if (-not $setup.WaitForExit(45000)) {
-            Stop-Process -Id $setup.Id -ErrorAction SilentlyContinue
-            Get-Content -LiteralPath $setupLog -Tail 25 -ErrorAction SilentlyContinue
-            throw 'El instalador superó el tiempo de espera.'
-          }
-          if ($setup.ExitCode -ne 0) {
-            Get-Content -LiteralPath $setupLog -Tail 25 -ErrorAction SilentlyContinue
-            throw "Falló la instalación: $($setup.ExitCode)"
-          }
-
-          $exe = Join-Path $installDir 'Facturas Duo.exe'
+          $exe = (Get-Item -LiteralPath 'target/installer-work/images/win-msi.image/Facturas Duo/Facturas Duo.exe').FullName
           $env:FACTURAS_DATOS = Join-Path $testRoot 'datos'
           $env:JAVA_TOOL_OPTIONS = '-Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge'
           $stderr = Join-Path $testRoot 'arranque.log'

@@ -177,4 +177,21 @@
         </plugins>
     </build>
 
+    <profiles>
+        <profile>
+            <id>verificar-instalador</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.panteleyev</groupId>
+                        <artifactId>jpackage-maven-plugin</artifactId>
+                        <configuration>
+                            <temp>${project.build.directory}/installer-work</temp>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+
 </project>
