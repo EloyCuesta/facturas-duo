@@ -1,8 +1,11 @@
 # Facturas Dúo
 
-Aplicación de escritorio (Java 21 + Swing + MySQL) para Limpiezas Dúo: guarda los
-clientes y los datos de la empresa, lee el Excel del mes y genera una factura en PDF
-por fila, copiando al punto el modelo «vintage» (`1-vintage.pdf`).
+Aplicación de escritorio (Java 21 + Swing) para Limpiezas Dúo: guarda los clientes y
+los datos de la empresa, lee el Excel del mes y genera una factura en PDF por fila,
+copiando al punto el modelo «vintage» (`1-vintage.pdf`).
+
+**Es una sola descarga:** el instalador trae Java y la base de datos dentro. No hace falta
+MySQL, Workbench ni nada más.
 
 Los cambios respecto a la primera versión están en [CAMBIOS.md](CAMBIOS.md).
 
@@ -84,40 +87,62 @@ Son peculiares, pero son así porque así se factura. Están en `dominio/Reglas.
   también las que ya están en el historial» (entonces se sustituye: nunca hay dos
   facturas con el mismo número en el historial).
 
-## Instalar y ejecutar
+## Instalar
 
-Hace falta **MySQL 8** en marcha. La app crea la base `facturas_app` y sus tablas al
-arrancar (el esquema está en `src/main/resources/schema.sql`). Por defecto se conecta a
-`localhost:3306` con el usuario `root` y la contraseña `mysql`.
+1. Descarga `Facturas Duo-<versión>.exe` (de la página *Releases* del repositorio) y
+   ábrelo. Se instala para tu usuario, sin pedir permisos de administrador, y deja un
+   acceso directo en el escritorio y en el menú Inicio («Facturas Duo»).
+2. Como el instalador no está firmado, Windows puede decir «Windows protegió su PC».
+   Pulsa **Más información → Ejecutar de todas formas**.
+3. Abre la app. La primera vez empieza vacía: rellena **Mi empresa** e importa los clientes.
 
-**Cambiar la conexión desde la app:** si no conecta al arrancar, el aviso tiene
-«Cambiar conexión…»; con la app abierta, está en **Ajustes → Base de datos → Cambiar…**.
-Se escriben el servidor (`localhost:3306`), el usuario y la contraseña, y solo se guarda si
-conecta. Se guarda en este equipo, en las preferencias del usuario de Windows (el registro,
-en `HKEY_CURRENT_USER\Software\JavaSoft\Prefs\com\facturas\facturas-duo`). **La contraseña
-queda ahí sin cifrar**: cualquiera que use tu usuario de Windows puede leerla.
+Para **actualizar**, instala la versión nueva encima: los datos no se tocan.
 
-Las variables de entorno de siempre (o las propiedades `-Dfacturas.db.url`, `.user`,
-`.password`) siguen funcionando y **mandan** sobre lo guardado en la app; el diálogo avisa
-si hay alguna puesta:
+Si tenías la versión 2.x (con MySQL), desinstala «FacturasSwing» desde *Configuración →
+Aplicaciones*. La 3.0 empieza con los datos vacíos: los clientes se vuelven a importar del
+Excel (`comercios` y `sociedades`) y los PDF ya generados siguen en su carpeta.
 
-```
-FACTURAS_DB_URL=jdbc:mysql://localhost:3306/facturas_app?useSSL=false&serverTimezone=UTC
-FACTURAS_DB_USER=...
-FACTURAS_DB_PASSWORD=...
-```
+## Dónde están los datos
 
-Si MySQL no contesta, el aviso sale a los 5 segundos (`connectTimeout=5000` en la URL por defecto).
+| Qué | Dónde |
+| --- | --- |
+| Clientes, historial de facturas y datos de la empresa | `%APPDATA%\Facturas Duo\facturas.mv.db` |
+| El logo (se copia ahí al guardar Mi empresa) | `%APPDATA%\Facturas Duo\logo-….png` |
+| Los PDF de las facturas | `Documentos\Facturas` (se cambia en Ajustes) |
+| Copias de seguridad automáticas | `Documentos\Facturas\Copias` |
 
-En desarrollo, con `JAVA_HOME` apuntando a un JDK 21:
+`facturas.mv.db` es una base de datos [H2](https://h2database.com) dentro del propio
+programa. Solo una ventana de la app puede tenerla abierta: si se abre otra, avisa de que
+ya está abierta. Ajustes → **Datos y copias** enseña la carpeta y la abre.
+
+La variable de entorno `FACTURAS_DATOS` (o `-Dfacturas.datos=…`) cambia la carpeta de los
+datos, por ejemplo para llevar la app en un USB o para hacer pruebas.
+
+## Copias de seguridad
+
+- **Automáticas:** al cerrar la app se hace una copia si algo cambió desde la última, en
+  `Documentos\Facturas\Copias` (`facturas-AAAA-MM-DD_HHMMSS.zip`). Se guardan las 10 últimas.
+- **A mano:** Ajustes → «Hacer copia…» guarda un `.zip` donde elijas. Llévalo de vez en
+  cuando a un USB o a la nube: las automáticas están en el mismo equipo.
+- **Restaurar:** Ajustes → «Restaurar copia…». Sustituye todos los datos por los de la
+  copia; antes guarda lo que había en la carpeta de copias, por si acaso.
+- Si al arrancar los datos no se pueden abrir, el aviso deja **restaurar una copia**. El
+  archivo estropeado no se borra: se aparta como `facturas.mv.db.apartado-…`.
+
+Cada copia es un `.zip` con `datos.sql` (todos los datos como SQL de texto, así no depende
+de la versión de H2) y el logo. Los PDF no van dentro: ya son archivos en su carpeta.
+
+## Ejecutar en desarrollo
+
+Con `JAVA_HOME` apuntando a un JDK 21:
 
 ```bash
 cd facturas-swing
 mvn clean compile exec:java
 ```
 
-Los PDF se guardan en `Documentos/Facturas` (se cambia en Ajustes) con el nombre
-`factura_<número>.pdf`.
+Para no tocar los datos de verdad, usa otra carpeta:
+`mvn compile exec:java -Dfacturas.datos=/tmp/facturas-prueba`.
 
 ## Pruebas
 
@@ -126,43 +151,40 @@ cd facturas-swing
 mvn test
 ```
 
-Los tests que necesitan MySQL se saltan si no se configura un servidor de pruebas. Para
-ejecutarlos, un usuario que pueda crear y borrar bases `facturas_test_%` (cada test crea
-la suya y la borra; nunca tocan `facturas_app`):
-
-```bash
-FACTURAS_TEST_DB_URL=jdbc:mysql://localhost:3306/ \
-FACTURAS_TEST_DB_USER=facturas_test FACTURAS_TEST_DB_PASSWORD=... mvn test
-```
-
-Los datos de los tests son inventados.
+Todas se ejecutan sin instalar nada: las que usan la base crean una H2 vacía en una
+carpeta temporal. Los datos de los tests son inventados.
 
 ## Instalador para Windows
 
 El workflow `.github/workflows/build-exe.yml` genera el `.exe` al subir una etiqueta
-`v*` (o a mano desde Actions). En local, en Windows con JDK 21 y WiX:
+`v*` (o a mano desde Actions) y lo publica en la Release. En local, en Windows con JDK 21 y
+[WiX 3](https://github.com/wixtoolset/wix3/releases) en el `PATH`:
 
 ```bash
 cd facturas-swing
 mvn clean package jpackage:jpackage
 ```
 
-El instalador queda en `target/dist/`. Solo lleva el jar de `target/jpackage/`, un jar
-único con todas las dependencias hecho con `maven-shade-plugin`. Tiene que ser shade (y no
-`maven-assembly-plugin`) porque `poi` y `poi-ooxml` registran su lector de Excel en el mismo
-archivo `META-INF/services` y hay que juntarlos: con assembly se perdía uno y el instalador
-no abría los `.xls`. El workflow comprueba que el jar lleva los dos.
+El instalador queda en `target/dist/` y lleva su propio Java (no hay que instalarlo). Se
+instala por usuario y con un `winUpgradeUuid` fijo, para que cada versión sustituya a la
+anterior. El icono está en `src/main/jpackage/facturas.ico`.
+
+Solo lleva el jar de `target/jpackage/`, un jar único con todas las dependencias hecho con
+`maven-shade-plugin`. Tiene que ser shade (y no `maven-assembly-plugin`) porque `poi` y
+`poi-ooxml` registran su lector de Excel en el mismo archivo `META-INF/services` y hay que
+juntarlos: con assembly se perdía uno y el instalador no abría los `.xls`. El workflow
+comprueba que el jar lleva los dos lectores y la base H2, y que no queda nada de MySQL.
 
 ## Cómo está organizado el código
 
 ```
 com.facturas
-  Main            arranque: comprueba MySQL una vez y abre la ventana
+  Main            arranque: abre los datos (o avisa si ya está abierta) y la ventana
   dominio/        reglas puras, sin Swing ni base de datos (Reglas, Revisor, modelos)
   importacion/    lectura de .xlsx/.xls/.ods y de las hojas ejemplo, comercios y sociedades
   pdf/            la plantilla vintage, dibujada igual en el PDF y en la vista previa
-  datos/          MySQL: conexión, esquema y repositorios
-  servicio/       facturar (revisar, generar, regenerar) y los ajustes guardados (también la conexión)
+  datos/          la base H2: carpetas, esquema, repositorios y volcado para las copias
+  servicio/       facturar, copias de seguridad, el logo y los ajustes guardados
   vista/          las pantallas Swing
 ```
 

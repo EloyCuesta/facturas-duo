@@ -1,17 +1,16 @@
 package com.facturas.servicio;
 
-import com.facturas.datos.BaseDatos.Configuracion;
 import com.facturas.dominio.FormaPago;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.Optional;
 import java.util.UUID;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Cada test usa su propio nodo de preferencias y lo borra: nunca toca los ajustes de la app. */
@@ -31,15 +30,18 @@ class AjustesTest {
     }
 
     @Test
-    void sinConexionGuardadaNoHayNada() {
-        assertEquals(Optional.empty(), ajustes.conexion());
-    }
+    void borraLaConexionDeMySqlDeLasVersionesAnteriores() {
+        nodo.put("db.url", "jdbc:mysql://localhost:3306/facturas_app");
+        nodo.put("db.usuario", "root");
+        nodo.put("db.contrasena", "secreta");
+        nodo.put("formaPago", FormaPago.TRANSFERENCIA.name());
 
-    @Test
-    void guardaYLeeLaConexion() {
-        Configuracion conexion = Configuracion.local("servidor:3307", "ana", "");
-        ajustes.conexion(conexion);
-        assertEquals(Optional.of(conexion), new Ajustes(nodo).conexion());
+        ajustes.borrarConexionAntigua();
+
+        for (String clave : Ajustes.CONEXION_ANTIGUA) {
+            assertNull(nodo.get(clave, null), clave);
+        }
+        assertEquals(FormaPago.TRANSFERENCIA, ajustes.formaPago(), "lo demás se queda");
     }
 
     @Test

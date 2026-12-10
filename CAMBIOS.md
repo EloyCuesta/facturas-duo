@@ -1,3 +1,44 @@
+# Cambios de la versión 3.0.0
+
+Para usarla sin más: **ya no hace falta MySQL**. El instalador es una sola descarga que
+trae Java y la base de datos dentro.
+
+## Lo que cambia para quien la usa
+
+- **Sin MySQL ni Workbench.** Los datos van en un archivo dentro del propio programa
+  (`%APPDATA%\Facturas Duo\facturas.mv.db`). La app lo crea sola la primera vez.
+- **Empieza con los datos vacíos.** No se traspasan los de MySQL: los clientes se vuelven a
+  importar del Excel y los PDF ya generados siguen en su carpeta. Desinstala la versión
+  anterior («FacturasSwing»).
+- **Copias de seguridad.** Al cerrar se hace una copia si algo cambió (se guardan las 10
+  últimas en `Documentos\Facturas\Copias`). En Ajustes: «Hacer copia…» donde quieras y
+  «Restaurar copia…», que antes guarda lo actual por si acaso.
+- **Si los datos no se pueden abrir** al arrancar, se puede restaurar una copia; el archivo
+  estropeado no se borra, se aparta.
+- **El logo se guarda con los datos.** Al guardar Mi empresa se copia a la carpeta de datos:
+  ya no se pierde si se mueve la imagen original, y va dentro de las copias.
+- **Solo una ventana a la vez.** Si la app ya está abierta, al abrirla otra vez lo dice.
+- **Instalador nuevo:** se llama «Facturas Duo», tiene icono propio, se instala sin pedir
+  permisos de administrador y las versiones siguientes se instalan encima sin perder datos.
+- Fuera de Ajustes la conexión de MySQL («Probar conexión», «Cambiar…»). La contraseña que
+  guardaba la 2.1 en el registro se borra al abrir la 3.0.
+
+## Lo que cambia por dentro
+
+- `mysql-connector-j` sustituido por H2 2.3 embebido. `BaseDatos` recibe la carpeta de
+  datos (`Carpetas.datos()`, que se cambia con `FACTURAS_DATOS`) y versiona el esquema en
+  la tabla `esquema` en lugar de añadir columnas con `ALTER … AFTER`.
+- La base se crea con `SET COLLATION SPANISH STRENGTH PRIMARY`: ordena y compara sin
+  mayúsculas ni tildes, como `utf8mb4_unicode_ci`.
+- `FacturaRepositorio`: `DATE_FORMAT` → `FORMATDATETIME`, `LIKE … ESCAPE '\'` explícito y
+  el último número se calcula en Java (sin `REGEXP` ni `CAST AS UNSIGNED`).
+- `CopiasSeguridad` (zip con `SCRIPT` de H2 y el logo; la huella va en el comentario del
+  zip para saber si algo cambió) y `LogoEmpresa`.
+- Fuera `DialogoConexion` y `BaseDatos.Configuracion`.
+- **Los tests de base de datos ya no se saltan:** usan una H2 en una carpeta temporal.
+  Nuevos: `CopiasSeguridadTest` y más casos en `BaseDatosTest` y `RepositoriosTest`.
+- CI: instala WiX 3 si falta y comprueba que el jar lleva H2 y nada de MySQL.
+
 # Cambios de la versión 2.1.0
 
 Para cerrar el proyecto: un fallo serio del instalador, dos detalles de pantalla y la

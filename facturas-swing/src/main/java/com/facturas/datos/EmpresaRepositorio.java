@@ -63,4 +63,13 @@ public final class EmpresaRepositorio {
             return empresa.conId(id);
         }
     }
+
+    /** Cambia solo la ruta del logo (al restaurar una copia, el logo vuelve a otra ruta). */
+    public void cambiarLogo(String ruta) throws SQLException {
+        try (Connection conexion = db.conexion();
+             PreparedStatement sentencia = conexion.prepareStatement("UPDATE empresa SET logo_path = ?")) {
+            sentencia.setString(1, ruta == null || ruta.isBlank() ? null : ruta);
+            sentencia.executeUpdate();
+        }
+    }
 }

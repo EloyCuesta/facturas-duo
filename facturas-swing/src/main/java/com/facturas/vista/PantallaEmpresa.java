@@ -4,6 +4,7 @@ import com.facturas.dominio.Cliente;
 import com.facturas.dominio.DatosFactura;
 import com.facturas.dominio.Empresa;
 import com.facturas.pdf.Logo;
+import com.facturas.servicio.LogoEmpresa;
 
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
@@ -149,8 +150,12 @@ final class PantallaEmpresa implements Pantalla {
 
     private void guardar() {
         try {
+            // El logo se copia a la carpeta de datos: así no depende de la imagen original.
+            logo = LogoEmpresa.aCarpeta(logo, contexto.db.carpeta());
             Empresa guardada = contexto.empresas.guardar(leerFormulario());
+            LogoEmpresa.borrarOtros(contexto.db.carpeta(), guardada.logo());
             id = guardada.id();
+            mostrarLogo();
             avisarSiFalta(guardada);
             Avisos.info(raiz, guardada.estaCompleta()
                     ? "Datos guardados."
@@ -158,6 +163,8 @@ final class PantallaEmpresa implements Pantalla {
                     + ".\nHasta completarlos no se pueden generar facturas.");
         } catch (SQLException e) {
             Avisos.error(raiz, "No se pudieron guardar los datos de la empresa.", e);
+        } catch (IOException e) {
+            Avisos.error(raiz, "No se pudo copiar el logo a la carpeta de datos.", e);
         }
     }
 
