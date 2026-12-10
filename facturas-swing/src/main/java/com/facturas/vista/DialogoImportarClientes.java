@@ -41,8 +41,8 @@ final class DialogoImportarClientes extends JDialog {
     }
 
     private final ModeloTabla<Fila> modelo = new ModeloTabla<Fila>()
-            .columna("Dónde", String.class, Fila::donde, 150)
-            .columna("Cliente", String.class, Fila::nombre, 200)
+            .columna("Hoja y fila", String.class, Fila::donde, 110)
+            .columna("Cliente", String.class, Fila::nombre, 190)
             .columna("NIF", String.class, Fila::nif, 90)
             .columna("Qué pasa", String.class, Fila::que, 100)
             .columna("Detalle", String.class, Fila::detalle, 420);
@@ -64,7 +64,8 @@ final class DialogoImportarClientes extends JDialog {
         JLabel resumen = Tema.seccion(nuevos + " nuevos  ·  " + actualizados + " se actualizan  ·  " + iguales
                 + " sin cambios  ·  " + noSeImportan + " filas no se importan");
         JLabel ayuda = Tema.ayuda("<html>" + Tema.html(origen) + ". Se reconoce a cada cliente por el NIF; "
-                + "una celda vacía no borra lo que ya tenía. Nada se guarda hasta pulsar «Importar».</html>");
+                + "una celda vacía no borra lo que ya tenía. Nada se guarda hasta pulsar «Importar». "
+                + "Si un detalle no cabe, deja el ratón encima para leerlo entero.</html>");
         JLabel franja = Tema.franja();
         List<String> avisos = new ArrayList<>(leidos.avisos().stream().map(Tema::html).toList());
         if (conAvisos > 0) {
@@ -139,7 +140,7 @@ final class DialogoImportarClientes extends JDialog {
     static List<Fila> filas(ImportadorClientes.ClientesLeidos leidos, List<Resultado> resultados) {
         List<Fila> filas = new ArrayList<>();
         for (ImportadorClientes.Omitida omitida : leidos.omitidasDetalle()) {
-            filas.add(new Fila("hoja «" + omitida.hoja() + "», fila " + omitida.fila(), "", "", "No se importa",
+            filas.add(new Fila(donde(omitida.hoja(), omitida.fila()), omitida.nombre(), "", "No se importa",
                     omitida.motivo(), Tema.FONDO_ERROR, false));
         }
         for (Resultado resultado : resultados) {
@@ -151,11 +152,17 @@ final class DialogoImportarClientes extends JDialog {
             Color fondo = resultado.tipo() == Tipo.REPETIDO ? Tema.FONDO_ERROR
                     : resultado.tieneAvisos() ? Tema.FONDO_AVISO
                     : null;
-            filas.add(new Fila(resultado.leido().donde(), resultado.leido().cliente().nombreComercial(),
+            filas.add(new Fila(donde(resultado.leido().hoja(), resultado.leido().fila()),
+                    resultado.leido().cliente().nombreComercial(),
                     resultado.leido().cliente().nif(), resultado.tipo().toString(), String.join(" · ", detalle),
                     fondo, resultado.seGuarda()));
         }
         return filas;
+    }
+
+    /** «comercios · 12»: corto, para que quepa en la columna. */
+    private static String donde(String hoja, int fila) {
+        return hoja.isEmpty() ? String.valueOf(fila) : hoja + " · " + fila;
     }
 
     private static long contar(List<Resultado> resultados, Tipo tipo) {

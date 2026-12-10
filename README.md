@@ -16,7 +16,7 @@ Los cambios respecto a la primera versión están en [CAMBIOS.md](CAMBIOS.md).
 2. **Clientes**: da de alta los nuevos, a mano o con «Importar desde Excel…». Antes de
    guardar se enseña qué pasará con cada fila (nuevo, qué cambia, qué no se importa y
    qué conviene revisar). Si el Excel del mes trae también las hojas de clientes, se
-   pueden importar desde Facturar con «Importar clientes del archivo».
+   pueden importar desde Facturar con «Importar clientes…».
 3. **Facturar el mes**: elige el Excel u `.ods`. Al momento ves cada fila en verde
    (lista), amarillo (ya generada) o rojo (con el motivo). Elige fecha y forma de pago,
    mira la vista previa (doble clic en una fila) y pulsa «Generar N facturas». Si el
