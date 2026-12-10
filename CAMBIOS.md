@@ -1,4 +1,4 @@
-# Cambios sin publicar
+# Cambios de la versión 3.2.1
 
 La factura en PDF se ha medido contra el modelo «1-vintage.pdf» y se ajusta a él.
 
@@ -12,6 +12,8 @@ La factura en PDF se ha medido contra el modelo «1-vintage.pdf» y se ajusta a 
 - «Cargo a cuenta» ya no sale en letra más pequeña.
 - Se mantiene la factura sin fila de retenciones. La base, el IVA y el total siguen saliendo
   de la hoja.
+- Los PDF ya generados no cambian. «Regenerar PDF…», en el Historial, rehace uno con el diseño
+  nuevo.
 - `GeneradorPdfTest` comprueba estas posiciones con datos ficticios.
 
 Falta imprimir una factura en papel y ver la vista previa en la app con Windows al 125–150 %.
