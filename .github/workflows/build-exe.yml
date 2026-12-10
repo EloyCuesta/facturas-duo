@@ -73,14 +73,24 @@ jobs:
 
       - name: Abrir el programa instalado con Java Access Bridge
         shell: pwsh
+        timeout-minutes: 2
         run: |
           $installer = Get-Item target/dist/*.exe
           $testRoot = Join-Path $env:RUNNER_TEMP 'Facturas Duo - prueba de arranque'
           $installDir = Join-Path $testRoot 'programa'
           New-Item -ItemType Directory -Path $testRoot | Out-Null
-          $setup = Start-Process -FilePath $installer.FullName -WindowStyle Hidden -Wait -PassThru `
-            -ArgumentList "/quiet /norestart INSTALLDIR=`"$installDir`""
-          if ($setup.ExitCode -ne 0) { throw "Falló la instalación: $($setup.ExitCode)" }
+          $setupLog = Join-Path $testRoot 'instalacion.log'
+          $setup = Start-Process -FilePath $installer.FullName -WindowStyle Hidden -PassThru `
+            -ArgumentList "/quiet /norestart INSTALLDIR=`"$installDir`" /L*V `"$setupLog`""
+          if (-not $setup.WaitForExit(45000)) {
+            Stop-Process -Id $setup.Id -ErrorAction SilentlyContinue
+            Get-Content -LiteralPath $setupLog -Tail 25 -ErrorAction SilentlyContinue
+            throw 'El instalador superó el tiempo de espera.'
+          }
+          if ($setup.ExitCode -ne 0) {
+            Get-Content -LiteralPath $setupLog -Tail 25 -ErrorAction SilentlyContinue
+            throw "Falló la instalación: $($setup.ExitCode)"
+          }
 
           $exe = Join-Path $installDir 'Facturas Duo.exe'
           $env:FACTURAS_DATOS = Join-Path $testRoot 'datos'
