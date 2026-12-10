@@ -43,13 +43,33 @@ jobs:
       # services; si el jar único se queda solo con uno, el instalador no abre .xls o .xlsx.
       # Y la base de datos tiene que ir dentro (H2), sin restos de MySQL.
       - name: Comprobar el contenido del jar
-        shell: bash
+        shell: pwsh
         run: |
-          proveedores=$(unzip -p target/jpackage/facturas-swing.jar META-INF/services/org.apache.poi.ss.usermodel.WorkbookProvider)
-          echo "$proveedores" | grep -q HSSFWorkbookFactory || { echo "Falta el lector de .xls"; exit 1; }
-          echo "$proveedores" | grep -q XSSFWorkbookFactory || { echo "Falta el lector de .xlsx"; exit 1; }
-          unzip -p target/jpackage/facturas-swing.jar META-INF/services/java.sql.Driver | grep -q org.h2.Driver || { echo "Falta la base de datos H2"; exit 1; }
-          if unzip -l target/jpackage/facturas-swing.jar | grep -q 'com/mysql/'; then echo "Sobra el driver de MySQL"; exit 1; fi
+          $providers = @{
+            'META-INF/services/org.apache.poi.ss.usermodel.WorkbookProvider' = @(
+              'org.apache.poi.hssf.usermodel.HSSFWorkbookFactory',
+              'org.apache.poi.xssf.usermodel.XSSFWorkbookFactory'
+            )
+            'META-INF/services/java.sql.Driver' = @('org.h2.Driver')
+          }
+          $jar = [IO.Compression.ZipFile]::OpenRead((Get-Item target/jpackage/facturas-swing.jar).FullName)
+          try {
+            foreach ($path in $providers.Keys) {
+              $entry = $jar.GetEntry($path)
+              if (-not $entry) { throw "Falta el registro de servicios $path" }
+              $reader = [IO.StreamReader]::new($entry.Open())
+              try { $classes = $reader.ReadToEnd() -split '\s+' }
+              finally { $reader.Dispose() }
+              foreach ($class in $providers[$path]) {
+                if ($class -cnotin $classes) { throw "Falta el proveedor $class" }
+              }
+            }
+            if ($jar.Entries | Where-Object FullName -Like 'com/mysql/*' | Select-Object -First 1) {
+              throw 'Sobra el driver de MySQL.'
+            }
+          } finally {
+            $jar.Dispose()
+          }
 
       - name: Abrir el programa instalado con Java Access Bridge
         shell: pwsh
