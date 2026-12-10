@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<job>
+    <script language="JScript"><![CDATA[
+        // jpackage ejecuta este script sobre el MSI recién generado, antes de incluirlo en el EXE.
+        // Windows Installer seguirá retirando los archivos registrados y las carpetas vacías.
+        var msiPath = new ActiveXObject("WScript.Shell").Environment("Process")("JpMsiFile");
+        var installer = new ActiveXObject("WindowsInstaller.Installer");
+        var database = installer.OpenDatabase(msiPath, 1);
+        if (database.TablePersistent("WixRemoveFolderEx") === 1) {
+            var removal = database.OpenView("DELETE FROM `WixRemoveFolderEx`");
+            removal.Execute();
+            removal.Close();
+        }
+        database.Commit();
+    ]]></script>
+</job>

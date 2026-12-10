@@ -7,7 +7,7 @@
     <groupId>com.facturas</groupId>
     <artifactId>facturas-swing</artifactId>
     <!-- Numérica (x.y.z): jpackage la usa como versión del instalador. -->
-    <version>3.1.0</version>
+    <version>3.1.1</version>
     <name>Facturas Dúo</name>
 
     <properties>
@@ -139,18 +139,37 @@
                     <vendor>Facturas Duo</vendor>
                     <description>Clientes, Excel del mes y facturas en PDF</description>
                     <icon>${project.basedir}/src/main/jpackage/facturas.ico</icon>
+                    <resourceDir>${project.basedir}/src/main/jpackage</resourceDir>
                     <destination>target/dist</destination>
                     <input>${project.build.directory}/jpackage</input>
                     <mainJar>facturas-swing.jar</mainJar>
                     <mainClass>${main.class}</mainClass>
+                    <!-- Dependencias según jdeps, proveedores de Java y jdk.unsupported para OpenPDF. -->
+                    <addModules>
+                        <module>java.compiler</module>
+                        <module>java.desktop</module>
+                        <module>java.instrument</module>
+                        <module>java.management</module>
+                        <module>java.naming</module>
+                        <module>java.prefs</module>
+                        <module>java.scripting</module>
+                        <module>java.security.jgss</module>
+                        <module>java.sql</module>
+                        <module>java.xml.crypto</module>
+                        <module>jdk.charsets</module>
+                        <module>jdk.crypto.ec</module>
+                        <module>jdk.localedata</module>
+                        <module>jdk.net</module>
+                        <module>jdk.unsupported</module>
+                    </addModules>
                     <type>EXE</type>
                     <winConsole>false</winConsole>
-                    <winDirChooser>true</winDirChooser>
                     <winMenu>true</winMenu>
                     <winMenuGroup>Facturas Duo</winMenuGroup>
                     <winShortcut>true</winShortcut>
                     <winPerUserInstall>true</winPerUserInstall>
                     <winUpgradeUuid>9a213842-c1e0-4fe8-a03f-4ab18d34c4be</winUpgradeUuid>
+                    <winUpdateUrl>https://github.com/EloyCuesta/facturas-duo/releases</winUpdateUrl>
                 </configuration>
             </plugin>
         </plugins>

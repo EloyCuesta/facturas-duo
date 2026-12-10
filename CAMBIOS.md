@@ -1,3 +1,9 @@
+# Cambios de la versión 3.1.1
+
+- El instalador incluye un Java más pequeño y usa la carpeta del usuario sin pedir que elijas una ruta.
+- Al abrir el instalador nuevo, Windows sustituye la versión 3.x anterior como parte de la misma instalación.
+- En Inicio aparece «Desinstalar Facturas Dúo». Windows retira los archivos instalados y conserva los datos y PDF.
+
 # Cambios de la versión 3.1.0
 
 Para empezar a usarla ya: que el Excel se lea a la primera, que importar clientes no

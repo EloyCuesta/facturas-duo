@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+    <Product Id="$(var.JpProductCode)" Name="$(var.JpAppName)" Version="$(var.JpAppVersion)"
+             Manufacturer="$(var.JpAppVendor)" Language="1033" UpgradeCode="$(var.JpProductUpgradeCode)">
+        <Package InstallerVersion="500" InstallScope="perUser" Platform="x64" Compressed="yes" />
+        <MediaTemplate EmbedCab="yes" />
+        <MajorUpgrade Schedule="afterInstallInitialize"
+                      DowngradeErrorMessage="Ya hay una versión más reciente de Facturas Dúo." />
+
+        <!-- jpackage genera el árbol de archivos y los accesos para iniciar la app. -->
+        <Directory Id="TARGETDIR" Name="SourceDir" />
+        <Feature Id="DefaultFeature" Title="$(var.JpAppName)" Level="1">
+            <ComponentGroupRef Id="Files" />
+            <ComponentGroupRef Id="Shortcuts" />
+            <ComponentGroupRef Id="FileAssociations" />
+            <ComponentRef Id="FacturasDuoUninstallShortcut" />
+        </Feature>
+        <UIRef Id="JpUI" />
+        <DirectoryRef Id="ProgramMenuFolder">
+            <Component Id="FacturasDuoUninstallShortcut" Guid="2449ed6c-3a99-49be-90c8-3a4462c81c17" Win64="yes">
+                <Shortcut Id="UninstallFacturasDuo" Name="Desinstalar Facturas Dúo"
+                          Target="[System64Folder]msiexec.exe" Arguments="/x [ProductCode]" />
+                <RegistryValue Root="HKCU" Key="Software\Facturas Duo\Instalador"
+                               Name="Desinstalador" Type="integer" Value="1" KeyPath="yes" />
+                <RegistryValue Root="HKCU" Key="Software\Facturas Duo\Instalador"
+                               Name="Carpeta" Type="string" Value="[INSTALLDIR]" />
+            </Component>
+        </DirectoryRef>
+
+        <Property Id="FACTURAS_INSTALL_LOCATION" Secure="yes">
+            <RegistrySearch Id="FacturasDuoInstallLocation" Root="HKCU" Win64="yes"
+                            Key="Software\Facturas Duo\Instalador" Name="Carpeta" Type="raw" />
+        </Property>
+        <SetProperty Id="INSTALLDIR" Value="[FACTURAS_INSTALL_LOCATION]" After="AppSearch" Sequence="both">
+            FACTURAS_INSTALL_LOCATION AND NOT INSTALLDIR
+        </SetProperty>
+        <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLDIR]" After="CostFinalize" Sequence="execute">
+            NOT Installed
+        </SetProperty>
+        <Property Id="ARPCOMMENTS" Value="$(var.JpAppDescription)" />
+        <Property Id="ARPURLUPDATEINFO" Value="$(var.JpUpdateURL)" />
+        <Property Id="ARPPRODUCTICON" Value="FacturasDuoIcon" />
+        <Icon Id="FacturasDuoIcon" SourceFile="$(var.JpIcon)" />
+    </Product>
+</Wix>

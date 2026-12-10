@@ -125,11 +125,16 @@ Son peculiares, pero son así porque así se factura. Están en `dominio/Reglas.
    Pulsa **Más información → Ejecutar de todas formas**.
 3. Abre la app. La primera vez empieza vacía: rellena **Mi empresa** e importa los clientes.
 
-Para **actualizar**, instala la versión nueva encima: los datos no se tocan.
+Para **actualizar desde la 3.x**, cierra Facturas Dúo y abre el instalador nuevo.
+Windows sustituye la versión anterior y conserva los datos y las facturas.
 
-Si tenías la versión 2.x (con MySQL), desinstala «FacturasSwing» desde *Configuración →
-Aplicaciones*. La 3.0 empieza con los datos vacíos: los clientes se vuelven a importar del
-Excel (`comercios` y `sociedades`) y los PDF ya generados siguen en su carpeta.
+Para **desinstalar**, busca **Desinstalar Facturas Dúo** en el menú Inicio y confirma.
+También se puede hacer desde **Configuración → Aplicaciones → Aplicaciones instaladas**.
+Los datos y las facturas quedan en sus carpetas para poder recuperarlos al reinstalar.
+
+La versión 2.x (FacturasSwing, con MySQL) se instala por separado. Puedes instalar la
+3.x directamente y volver a importar los clientes del Excel (`comercios` y
+`sociedades`). Los PDF ya generados siguen en su carpeta.
 
 ## Dónde están los datos
 
@@ -195,9 +200,10 @@ cd facturas-swing
 mvn clean package jpackage:jpackage
 ```
 
-El instalador queda en `target/dist/` y lleva su propio Java (no hay que instalarlo). Se
-instala por usuario y con un `winUpgradeUuid` fijo, para que cada versión sustituya a la
-anterior. El icono está en `src/main/jpackage/facturas.ico`.
+El instalador queda en `target/dist/` y lleva solo los módulos de Java que usa la
+aplicación y sus dependencias. Se instala por usuario y con un `winUpgradeUuid` fijo,
+para que una versión nueva sustituya a la anterior. El icono y el acceso de
+desinstalación están en `src/main/jpackage/`.
 
 Solo lleva el jar de `target/jpackage/`, un jar único con todas las dependencias hecho con
 `maven-shade-plugin`. Tiene que ser shade (y no `maven-assembly-plugin`) porque `poi` y
