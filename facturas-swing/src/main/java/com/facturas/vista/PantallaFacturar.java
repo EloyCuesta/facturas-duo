@@ -142,8 +142,9 @@ final class PantallaFacturar implements Pantalla {
         raiz.add(centro, BorderLayout.CENTER);
         raiz.add(opciones(), BorderLayout.SOUTH);
 
-        fecha.setText(LocalDate.now().format(ModeloTabla.FECHA));
-        fecha.setToolTipText("dd/mm/aaaa");
+        // La fecha no se propone: se escribe cada mes, para que no salgan facturas con la
+        // fecha del día en que se generan sin haberlo decidido.
+        fecha.setToolTipText("La fecha que llevarán las facturas, como 30/06/2026.");
         formaPago.setSelectedItem(contexto.ajustes.formaPago());
         formaPago.setToolTipText("Con transferencia, las casillas «Metálico» y «Cargo a cuenta» quedan vacías.");
         sustituir.setOpaque(false);
@@ -185,7 +186,7 @@ final class PantallaFacturar implements Pantalla {
         lineaCarpeta.add(carpeta, BorderLayout.CENTER);
         JPanel campos = new JPanel(new BorderLayout(0, 8));
         campos.setOpaque(false);
-        campos.add(Tema.fila(FlowLayout.LEFT, new JLabel("Fecha de las facturas"), fecha,
+        campos.add(Tema.fila(FlowLayout.LEFT, new JLabel("Fecha de las facturas"), fecha, Tema.ayuda("dd/mm/aaaa"),
                 new JLabel("   Forma de pago"), formaPago), BorderLayout.NORTH);
         campos.add(lineaCarpeta, BorderLayout.CENTER);
 
@@ -253,9 +254,13 @@ final class PantallaFacturar implements Pantalla {
         if (selector.showOpenDialog(raiz) != JFileChooser.APPROVE_OPTION) {
             return;
         }
+        File anterior = archivo;
         archivo = selector.getSelectedFile();
         contexto.ajustes.ultimaCarpetaHojas(archivo.toPath().getParent());
         formaPago.setSelectedItem(contexto.ajustes.formaPago());
+        if (!archivo.equals(anterior)) {
+            fecha.setText(""); // otro Excel, otro mes: la fecha se vuelve a pedir
+        }
         leerYRevisar();
     }
 
@@ -447,9 +452,14 @@ final class PantallaFacturar implements Pantalla {
     }
 
     private void generar() {
+        if (fecha.getText().isBlank()) {
+            Avisos.atencion(raiz, "Escribe la fecha que llevarán las facturas, por ejemplo 30/06/2026.");
+            fecha.requestFocus();
+            return;
+        }
         Optional<LocalDate> dia = leerFecha(fecha.getText());
         if (dia.isEmpty()) {
-            Avisos.atencion(raiz, "La fecha tiene que ser como 25/01/2024.");
+            Avisos.atencion(raiz, "La fecha tiene que ser como 30/06/2026.");
             fecha.requestFocus();
             return;
         }

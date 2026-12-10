@@ -32,6 +32,10 @@ estropee nada sin avisar, y dos arreglos tras revisar la 3.0.
 
 ### Retoques de pantalla
 
+- **La fecha de las facturas se pide.** Antes se proponía la de hoy y era fácil generar con
+  ella sin darse cuenta. Ahora el campo empieza vacío (y se vacía al elegir otro Excel), y
+  «Generar» pide escribirla. La vista previa, sin fecha, enseña la de hoy.
+
 - Al generar, las facturas cuyo PDF ya estaba en la carpeta salen en amarillo y el aviso del
   final las cuenta aparte («ya estaban en la carpeta y no se han tocado»), en vez de como
   fallos.
