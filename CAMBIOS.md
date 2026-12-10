@@ -1,3 +1,21 @@
+# Cambios sin publicar
+
+La factura en PDF se ha medido contra el modelo «1-vintage.pdf» y se ajusta a él.
+
+- «IVA» y «21%» van en columnas separadas, como en el modelo.
+- El subrayado azul del correo mide lo mismo que el correo. Antes tenía un largo fijo y
+  sobresalía si el correo era corto.
+- «Torrelavega,» y «Nº Factura:» acaban en el borde de los importes. La fecha y el número
+  empiezan en la misma columna.
+- Las casillas de «Metálico» y «Cargo a cuenta» tienen el tamaño y el grosor del «□» del
+  modelo. La forma de pago elegida sigue marcada con un aspa.
+- «Cargo a cuenta» ya no sale en letra más pequeña.
+- Se mantiene la factura sin fila de retenciones. La base, el IVA y el total siguen saliendo
+  de la hoja.
+- `GeneradorPdfTest` comprueba estas posiciones con datos ficticios.
+
+Falta imprimir una factura en papel y ver la vista previa en la app con Windows al 125–150 %.
+
 # Cambios de la versión 3.2.0
 
 Repaso del diseño para dejarla como versión final: que todo quepa en la ventana más pequeña,

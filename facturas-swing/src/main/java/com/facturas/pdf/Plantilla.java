@@ -20,7 +20,8 @@ import java.util.Locale;
  * se deben «redondear» ni recolocar a ojo. Respecto al modelo:
  * <ul>
  *   <li>se quitó la fila de retención y el total sube una línea;</li>
- *   <li>el concepto y la etiqueta «IVA 21%» son fijos; los importes no se calculan;</li>
+ *   <li>el concepto y el «21%» del IVA son fijos; los importes no se calculan;</li>
+ *   <li>la casilla de la forma de pago elegida lleva un aspa;</li>
  *   <li>un texto que no cabe se encoge hasta unos 8 pt y, si aun así no cabe, se corta con «...».</li>
  * </ul>
  * Se dibuja igual en el PDF y en la vista previa, sobre un {@link Lienzo}.
@@ -29,14 +30,19 @@ public final class Plantilla {
     /** La marca dorada de la esquina superior derecha. */
     public static final String MARCA = "LIMPIEZAS DÚO";
 
-    static final float GROSOR_CASILLA = .7f;
-    static final float MARGEN_ASPA = 1.2f;
+    /**
+     * La casilla copia el «□» de Calibri Negrita a 11,04 pt del modelo: 5,09 pt de
+     * lado por fuera y trazo de 0,41 pt. Se dibuja como rectángulo para poder
+     * marcar con un aspa la forma de pago elegida.
+     */
+    static final float GROSOR_CASILLA = .41f;
+    static final float MARGEN_ASPA = .8f;
 
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final Locale ES = Locale.forLanguageTag("es-ES");
 
     private static final float TAMANO_MINIMO = 8f;
-    private static final float LADO_CASILLA = 6.2f;
+    private static final float LADO_CASILLA = 4.68f;
     private static final float LETRA_EMPRESA = 12f;
     private static final float LETRA_CUERPO = 11.04f;
     private static final float LETRA_SECCION = 12.96f;
@@ -134,7 +140,6 @@ public final class Plantilla {
         for (float[] r : RAYAS) {
             l.rectangulo(r[0], r[1], r[2], r[3], NEGRO);
         }
-        l.rectangulo(130.92f, 179.52f, 127.80f, .72f, AZUL);   // subrayado del email
         l.rectangulo(388.20f, 71.16f, 105.24f, 1.08f, DORADO); // subrayado de la marca
     }
 
@@ -145,16 +150,26 @@ public final class Plantilla {
         izquierda(l, (e.codigoPostal() + " " + e.localidad()).trim(), 131.04f, 139.56f, 220f, true,
                 LETRA_EMPRESA, NEGRO);
         izquierda(l, e.telefono(), 135.48f, 154.80f, 215f, true, LETRA_EMPRESA, NEGRO);
-        izquierda(l, e.email(), 130.92f, 170.03f, 220f, false, LETRA_CUERPO, AZUL);
+        Ajuste email = izquierda(l, e.email(), 130.92f, 170.03f, 220f, false, LETRA_CUERPO, AZUL);
+        // Subrayado de enlace, tan largo como el correo escrito (en el modelo, 127,80 pt).
+        float anchoEmail = tipografia.ancho(email.texto(), false, email.tamano());
+        if (anchoEmail > 0) {
+            l.rectangulo(130.92f, 179.52f, anchoEmail, .72f, AZUL);
+        }
         // En el modelo, la marca y el dibujo del logo son elementos separados.
         izquierda(l, MARCA, 388.21f, 57.38f, 105.24f, true, LETRA_MARCA, DORADO);
     }
 
     private void fechaYNumero(Lienzo l, DatosFactura f, Empresa e) {
         LocalDate fecha = f.fecha() == null ? LocalDate.now() : f.fecha();
-        String lugarYFecha = (e.localidad() + ", " + fecha.format(FECHA)).replaceFirst("^,\\s*", "");
-        derecha(l, lugarYFecha, 516.65f, 215.15f, 300f, true, LETRA_CUERPO, NEGRO);
-        izquierda(l, "Nº Factura: " + f.numero(), 406.33f, 230.03f, 110f, true, LETRA_CUERPO, NEGRO);
+        // Dos columnas, como en el modelo: «Torrelavega,» y «Nº Factura:» acaban en
+        // el borde de los importes; la fecha y el número empiezan en 462,01.
+        if (!e.localidad().isBlank()) {
+            derecha(l, e.localidad().trim() + ",", 458.16f, 215.15f, 240f, true, LETRA_CUERPO, NEGRO);
+        }
+        texto(l, fecha.format(FECHA), 462.01f, 215.15f, true, LETRA_CUERPO);
+        texto(l, "Nº Factura:", 406.33f, 230.03f, true, LETRA_CUERPO);
+        izquierda(l, f.numero(), 462.01f, 230.03f, 54.64f, true, LETRA_CUERPO, NEGRO);
     }
 
     private void cliente(Lienzo l, Cliente c) {
@@ -211,7 +226,9 @@ public final class Plantilla {
         texto(l, "Base imponible", 130.92f, 647.04f, false, LETRA_CUERPO);
         derecha(l, Reglas.euros(f.base()), 458.13f, 647.04f, 93f, false, LETRA_CUERPO, NEGRO);
 
-        texto(l, "IVA 21%", 130.92f, 661.55f, false, LETRA_CUERPO);
+        // «IVA» y «21%» en columnas distintas: el porcentaje se alinea con los datos del cliente.
+        texto(l, "IVA", 130.92f, 661.55f, false, LETRA_CUERPO);
+        texto(l, "21%", 194.52f, 661.55f, false, LETRA_CUERPO);
         derecha(l, Reglas.euros(f.iva()), 458.13f, 661.55f, 93f, false, LETRA_CUERPO, NEGRO);
 
         texto(l, "TOTAL A COBRAR", 130.92f, 675.59f, true, LETRA_CUERPO);
@@ -221,9 +238,10 @@ public final class Plantilla {
     private void formaPago(Lienzo l, FormaPago forma) {
         texto(l, "Tipo de pago:", 194.52f, 719.64f, true, LETRA_CUERPO);
         texto(l, "Metálico", 291.96f, 719.64f, true, LETRA_CUERPO);
-        l.casilla(335.15f, 721.45f, LADO_CASILLA, forma == FormaPago.METALICO);
-        izquierda(l, "Cargo a cuenta", 380.89f, 719.64f, 68f, true, LETRA_CUERPO, NEGRO);
-        l.casilla(451.55f, 721.45f, LADO_CASILLA, forma == FormaPago.CARGO_A_CUENTA);
+        // Cada casilla ocupa el sitio del «□» que sigue a su texto en el modelo.
+        l.casilla(335.92f, 723.05f, LADO_CASILLA, forma == FormaPago.METALICO);
+        izquierda(l, "Cargo a cuenta", 380.89f, 719.64f, 70f, true, LETRA_CUERPO, NEGRO);
+        l.casilla(452.43f, 723.05f, LADO_CASILLA, forma == FormaPago.CARGO_A_CUENTA);
     }
 
     // ---- colocar texto -------------------------------------------------------
@@ -234,10 +252,11 @@ public final class Plantilla {
         l.texto(texto, x, arriba + tipografia.ascenso(negrita, tamano), negrita, tamano, NEGRO);
     }
 
-    private void izquierda(Lienzo l, String texto, float x, float arriba, float anchoMaximo, boolean negrita,
-                           float tamano, Color color) {
+    private Ajuste izquierda(Lienzo l, String texto, float x, float arriba, float anchoMaximo, boolean negrita,
+                             float tamano, Color color) {
         Ajuste a = ajustar(texto, negrita, tamano, anchoMaximo);
         l.texto(a.texto(), x, arriba + tipografia.ascenso(negrita, a.tamano()), negrita, a.tamano(), color);
+        return a;
     }
 
     private void derecha(Lienzo l, String texto, float x, float arriba, float anchoMaximo, boolean negrita,
