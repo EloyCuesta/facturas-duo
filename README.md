@@ -23,9 +23,11 @@ Los cambios respecto a la primera versión están en [CAMBIOS.md](CAMBIOS.md).
    (no se propone ninguna: se pide cada vez que eliges otro Excel) y elige la forma de pago,
    mira la vista previa (doble clic o Intro en una fila) y pulsa «Generar N facturas». Si el
    archivo del logo ya no está donde se eligió, un aviso amarillo lo dice: las facturas
-   saldrían sin logo. Si en la carpeta ya hay un `factura_<número>.pdf` que no está en el
-   historial (por ejemplo, de antes de la 3.0), no se pisa salvo que se marque «Volver a
-   generar…». Al terminar se hace una copia de seguridad.
+   saldrían sin logo. Cada PDF se llama `factura_<número>_<cliente>.pdf`, con barras bajas
+   en vez de espacios (`factura_269_El_salón_vintage.pdf`): el cliente es el nombre comercial
+   en los comercios y la razón social en las sociedades. Si en la carpeta ya hay un
+   `factura_<número>.pdf` (el nombre de antes de la 3.3) que no está en el historial, no se
+   pisa salvo que se marque «Volver a generar…». Al terminar se hace una copia de seguridad.
 4. **Facturas generadas**: el historial. Abrir el PDF, abrir la carpeta, regenerar un PDF
    tras corregir un cliente, o quitarlo del historial.
 

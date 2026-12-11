@@ -24,6 +24,7 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 
 /** Revisar las filas del mes, generar sus PDF y regenerar una factura del historial. */
@@ -106,10 +107,9 @@ public final class Facturacion {
                 continue;
             }
             DatosFactura datos = DatosFactura.desde(revision.fila(), revision.cliente(), fecha, formaPago);
-            Path destino = carpeta.resolve(datos.nombreArchivo()).toAbsolutePath();
-            // Un PDF con ese número que no está en el historial (por ejemplo, de antes de la 3.0,
-            // que empezó con el historial vacío) es una factura ya emitida: no se pisa sin pedirlo.
-            if (!sustituir && Files.exists(destino)) {
+            Destino elegido = destino(datos, carpeta, revision.estado() == Revision.Estado.YA_GENERADA);
+            Path destino = elegido.ruta();
+            if (!sustituir && elegido.yaExiste()) {
                 resultados.add(new Resultado(revision, false, null, YA_EXISTE_PDF + destino.getFileName()
                         + " (marca «Volver a generar…» para sustituirlo)"));
                 hechas++;
@@ -165,6 +165,41 @@ public final class Facturacion {
             return null;
         }));
         return actualizada;
+    }
+
+    /**
+     * Dónde va el PDF de una factura que se genera desde el Excel.
+     *
+     * @param yaExiste ahí hay un PDF de esta factura que no está en el historial: solo se pisa si se pide
+     */
+    record Destino(Path ruta, boolean yaExiste) {
+    }
+
+    /**
+     * <ol>
+     *   <li>Si la factura ya está en el historial con un PDF en esta carpeta, ese mismo archivo
+     *       (aunque tenga el nombre de antes, para no dejar dos PDF de la misma factura).</li>
+     *   <li>Si hay un {@code factura_<número>.pdf} (de las versiones anteriores, o de antes de la 3.0, que
+     *       empezó con el historial vacío), es esta factura ya emitida: no se pisa sin pedirlo.</li>
+     *   <li>Si no, {@code factura_<número>_<cliente>.pdf}.</li>
+     * </ol>
+     */
+    Destino destino(DatosFactura datos, Path carpeta, boolean enElHistorial) throws SQLException {
+        Path absoluta = carpeta.toAbsolutePath().normalize();
+        if (enElHistorial) {
+            Optional<Path> anterior = facturas.pdfDe(datos.numero())
+                    .map(pdf -> pdf.toAbsolutePath().normalize())
+                    .filter(pdf -> absoluta.equals(pdf.getParent()));
+            if (anterior.isPresent()) {
+                return new Destino(anterior.get(), false);
+            }
+        }
+        Path porNumero = absoluta.resolve(DatosFactura.nombreArchivo(datos.numero()));
+        if (Files.exists(porNumero)) {
+            return new Destino(porNumero, !enElHistorial);
+        }
+        Path nueva = absoluta.resolve(datos.nombreArchivo());
+        return new Destino(nueva, Files.exists(nueva) && !enElHistorial);
     }
 
     /**

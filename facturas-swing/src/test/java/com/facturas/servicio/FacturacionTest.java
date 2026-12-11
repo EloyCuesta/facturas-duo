@@ -67,9 +67,8 @@ class FacturacionTest extends BaseDePrueba {
         assertEquals(2, avances.size());
         assertArrayEquals(new int[]{2, 2}, avances.get(1));
 
-        assertTrue(Files.exists(carpeta.resolve("factura_269.pdf")));
-        assertTrue(Files.exists(carpeta.resolve("factura_270.pdf")));
-        assertFalse(Files.exists(carpeta.resolve("factura_271.pdf")));
+        assertTrue(Files.exists(carpeta.resolve("factura_269_El_salón_vintage.pdf")));
+        assertTrue(Files.exists(carpeta.resolve("factura_270_Portal_La_Luz.pdf")));
         try (var restos = Files.list(carpeta)) {
             assertEquals(2, restos.count(), "no quedan temporales");
         }
@@ -80,25 +79,28 @@ class FacturacionTest extends BaseDePrueba {
         assertEquals("Limpieza de comunidad", comunidad.concepto());
         assertEquals(FEBRERO, comunidad.fecha());
         assertEquals(FormaPago.CARGO_A_CUENTA, comunidad.formaPago());
-        assertTrue(texto(carpeta.resolve("factura_270.pdf")).contains("Torrelavega, 29/02/2024"));
+        assertTrue(texto(carpeta.resolve("factura_270_Portal_La_Luz.pdf")).contains("Torrelavega, 29/02/2024"));
     }
 
     @Test
     void lasYaGeneradasSoloSeRepitenSiSePide() throws Exception {
         List<FilaFactura> filas = List.of(fila("269", "El salon vintage", "21.03", "4.42", "25.45"));
         facturacion.generar(filas, FEBRERO, FormaPago.METALICO, carpeta, false, null);
-        byte[] primera = Files.readAllBytes(carpeta.resolve("factura_269.pdf"));
+        byte[] primera = Files.readAllBytes(carpeta.resolve("factura_269_El_salón_vintage.pdf"));
 
         Facturacion.Resultado sinSustituir = facturacion.generar(filas, LocalDate.of(2024, 3, 1),
                 FormaPago.METALICO, carpeta, false, null).get(0);
         assertFalse(sinSustituir.generada());
         assertEquals("Ya generada: no se ha tocado", sinSustituir.mensaje());
-        assertArrayEquals(primera, Files.readAllBytes(carpeta.resolve("factura_269.pdf")));
+        assertArrayEquals(primera, Files.readAllBytes(carpeta.resolve("factura_269_El_salón_vintage.pdf")));
 
         Facturacion.Resultado sustituyendo = facturacion.generar(filas, LocalDate.of(2024, 3, 1),
                 FormaPago.METALICO, carpeta, true, null).get(0);
         assertTrue(sustituyendo.generada());
         assertEquals(1, facturas.contar(), "sigue habiendo una sola factura 269");
+        try (var pdfs = Files.list(carpeta)) {
+            assertEquals(1, pdfs.count(), "y un solo PDF");
+        }
         assertEquals(LocalDate.of(2024, 3, 1), facturas.buscar("", "", "").get(0).fecha());
     }
 
@@ -119,7 +121,45 @@ class FacturacionTest extends BaseDePrueba {
         Facturacion.Resultado sustituyendo = facturacion.generar(filas, FEBRERO, FormaPago.METALICO, carpeta,
                 true, null).get(0);
         assertTrue(sustituyendo.generada());
+        assertEquals(antigua.toAbsolutePath().normalize(), sustituyendo.pdf(), "se sustituye el PDF antiguo en vez de dejar dos");
         assertEquals(1, facturas.contar());
+    }
+
+    @Test
+    void unaFacturaDelHistorialConElNombreAntiguoSeSustituyeEnSuSitio() throws Exception {
+        List<FilaFactura> filas = List.of(fila("269", "El salon vintage", "21.03", "4.42", "25.45"));
+        facturacion.generar(filas, FEBRERO, FormaPago.METALICO, carpeta, false, null);
+        // Como si se hubiera generado con una versión anterior: el historial apunta a factura_269.pdf.
+        Path antigua = carpeta.resolve("factura_269.pdf");
+        Files.move(carpeta.resolve("factura_269_El_salón_vintage.pdf"), antigua);
+        FacturaGuardada guardada = facturas.buscar("", "", "").get(0);
+        db.enTransaccion(conexion -> facturas.sustituir(conexion, new FacturaGuardada(0, guardada.numero(),
+                guardada.fecha(), guardada.clienteId(), guardada.clienteNombre(), guardada.concepto(),
+                guardada.base(), guardada.iva(), guardada.total(), antigua, guardada.formaPago(), null)));
+
+        Facturacion.Resultado sustituyendo = facturacion.generar(filas, FEBRERO, FormaPago.METALICO, carpeta,
+                true, null).get(0);
+
+        assertTrue(sustituyendo.generada());
+        assertEquals(antigua.toAbsolutePath().normalize(), sustituyendo.pdf());
+        try (var pdfs = Files.list(carpeta)) {
+            assertEquals(1, pdfs.count(), "no quedan dos PDF de la misma factura");
+        }
+    }
+
+    @Test
+    void elNombreDelPdfLlevaElNumeroYElCliente() throws Exception {
+        Cliente sociedad = new Cliente(0, "Limpiezas Norte, S.L.", "Limpiezas Norte, S.L.", "B39111117",
+                "C/ Mar 1", "39300", "Torrelavega", "", "");
+        Cliente sinComercial = new Cliente(0, "", "Ana Prueba Gómez", "12345678Z", "", "", "", "", "");
+        Cliente raro = new Cliente(0, "  Bar «A/B»: ¿sí?  ", "", "12345678Z", "", "", "", "", "");
+
+        assertEquals("factura_7_Limpiezas_Norte,_S.L.pdf",
+                Ejemplos.factura("7", sociedad, "1", "0", "1", FormaPago.METALICO).nombreArchivo());
+        assertEquals("factura_8_Ana_Prueba_Gómez.pdf",
+                Ejemplos.factura("8", sinComercial, "1", "0", "1", FormaPago.METALICO).nombreArchivo());
+        assertEquals("factura_9_Bar_«A_B»_¿sí.pdf",
+                Ejemplos.factura("9", raro, "1", "0", "1", FormaPago.METALICO).nombreArchivo());
     }
 
     @Test

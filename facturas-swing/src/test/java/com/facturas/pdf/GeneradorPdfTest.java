@@ -60,7 +60,7 @@ class GeneradorPdfTest {
         } finally {
             reader.close();
         }
-        assertEquals("factura_1.pdf", pdf.getFileName().toString());
+        assertEquals("factura_1_El_salón_vintage.pdf", pdf.getFileName().toString());
     }
 
     @Test

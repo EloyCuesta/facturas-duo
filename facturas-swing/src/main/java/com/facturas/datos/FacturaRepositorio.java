@@ -96,6 +96,18 @@ public final class FacturaRepositorio {
         return mayor;
     }
 
+    /** El PDF que el historial guarda para ese número, si lo tiene. */
+    public Optional<Path> pdfDe(String numero) throws SQLException {
+        try (Connection conexion = db.conexion();
+             PreparedStatement sentencia = conexion.prepareStatement(
+                     "SELECT pdf_path FROM facturas WHERE numero = ? ORDER BY id DESC")) {
+            sentencia.setString(1, numero);
+            try (ResultSet fila = sentencia.executeQuery()) {
+                return fila.next() ? Optional.of(Path.of(fila.getString(1))) : Optional.empty();
+            }
+        }
+    }
+
     public int contar() throws SQLException {
         try (Connection conexion = db.conexion();
              Statement sentencia = conexion.createStatement();

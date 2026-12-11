@@ -1,3 +1,15 @@
+# Cambios de la versión 3.3.0
+
+- **El PDF lleva el nombre del cliente:** `factura_<número>_<cliente>.pdf`, con barras bajas
+  en vez de espacios. Por ejemplo, `factura_269_El_salón_vintage.pdf`. En los comercios va el
+  nombre comercial y en las sociedades la razón social (al importarlas, su nombre comercial es
+  la razón social). Si un cliente no tiene ninguno de los dos, sigue siendo `factura_<número>.pdf`.
+- Se quitan los caracteres que Windows no admite en un nombre de archivo (`/ : * ? " < > |`).
+- Los PDF ya generados no cambian de nombre. Si se vuelve a generar una factura que ya tenía
+  PDF con el nombre antiguo, se sustituye ese mismo archivo: no quedan dos PDF de la misma factura.
+- Un `factura_<número>.pdf` que está en la carpeta pero no en el historial sigue sin pisarse
+  salvo que se marque «Volver a generar…».
+
 # Cambios de la versión 3.2.1
 
 La factura en PDF se ha medido contra el modelo «1-vintage.pdf» y se ajusta a él.

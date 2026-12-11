@@ -57,7 +57,7 @@ final class PantallaAjustes implements Pantalla {
 
         Formulario facturas = new Formulario()
                 .campo("Carpeta de las facturas", carpeta,
-                        "Ahí se guardan los PDF, con el nombre factura_<número>.pdf.")
+                        "Ahí se guardan los PDF, con el nombre factura_<número>_<cliente>.pdf.")
                 .campo("Forma de pago habitual", formaPago,
                         "La que aparece elegida al facturar.\nCon transferencia no se marca ninguna casilla.")
                 .campo("", abrirCarpeta);
