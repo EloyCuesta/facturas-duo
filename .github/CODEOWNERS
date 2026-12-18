@@ -1,0 +1,9 @@
+# Archivos que deciden qué pasa y cómo se publica: cualquier cambio necesita la revisión de Eloy.
+/.github/                                   @EloyCuesta
+/.claude/                                   @EloyCuesta
+/CLAUDE.md                                  @EloyCuesta
+/scripts/check.sh                           @EloyCuesta
+/facturas-swing/pom.xml                     @EloyCuesta
+/facturas-swing/src/test/                   @EloyCuesta
+/facturas-swing/src/main/jpackage/          @EloyCuesta
+/facturas-swing/src/main/resources/schema.sql @EloyCuesta
