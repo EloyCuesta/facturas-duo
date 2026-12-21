@@ -28,8 +28,14 @@ Los cambios respecto a la primera versión están en [CAMBIOS.md](CAMBIOS.md).
    en los comercios y la razón social en las sociedades. Si en la carpeta ya hay un
    `factura_<número>.pdf` (el nombre de antes de la 3.3) que no está en el historial, no se
    pisa salvo que se marque «Volver a generar…». Al terminar se hace una copia de seguridad.
+   Si corriges el Excel después de leerlo, la app lo vuelve a leer antes de generar.
 4. **Facturas generadas**: el historial. Abrir el PDF, abrir la carpeta, regenerar un PDF
-   tras corregir un cliente, o quitarlo del historial.
+   tras corregir un cliente, o eliminar facturas: una, o varias a la vez con «Eliminar
+   varias…», que saca una casilla en cada una.
+
+**Para corregir el importe de una factura ya generada:** arréglalo en el Excel y guárdalo,
+elimina esa factura en «Facturas generadas» y vuelve a «Facturar el mes». Solo quedará esa por
+generar; las demás no se tocan. Escribe la misma fecha que llevaba.
 
 ## Las hojas de cálculo
 
@@ -117,7 +123,7 @@ Son peculiares, pero son así porque así se factura. Están en `dominio/Reglas.
   igual. En último caso Helvetica, y Ajustes avisa de que no quedará igual.
 - **Un número ya generado no se vuelve a generar** salvo que se marque «Volver a generar
   también las que ya están en el historial» (entonces se sustituye: nunca hay dos
-  facturas con el mismo número en el historial).
+  facturas con el mismo número en el historial) o que se elimine antes del historial.
 
 ## Instalar
 
@@ -146,6 +152,7 @@ La versión 2.x (FacturasSwing, con MySQL) se instala por separado. Puedes insta
 | Clientes, historial de facturas y datos de la empresa | `%APPDATA%\Facturas Duo\facturas.mv.db` |
 | El logo (se copia ahí al guardar Mi empresa) | `%APPDATA%\Facturas Duo\logo-….png` |
 | Los PDF de las facturas | `Documentos\Facturas` (se cambia en Ajustes) |
+| Los PDF de las facturas eliminadas | `Eliminadas`, dentro de la carpeta de las facturas |
 | Copias de seguridad automáticas | `Documentos\Facturas\Copias` |
 
 `facturas.mv.db` es una base de datos [H2](https://h2database.com) dentro del propio

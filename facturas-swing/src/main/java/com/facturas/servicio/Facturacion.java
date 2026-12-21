@@ -27,8 +27,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 
-/** Revisar las filas del mes, generar sus PDF y regenerar una factura del historial. */
+/** Revisar las filas del mes, generar sus PDF y regenerar o eliminar facturas del historial. */
 public final class Facturacion {
+    /** Dentro de la carpeta de las facturas: ahí pasan los PDF de las que se eliminan. */
+    public static final String ELIMINADAS = "Eliminadas";
+
     /**
      * @param pdf     el PDF creado, o null si no se generó
      * @param mensaje qué pasó, para la tabla
@@ -37,6 +40,18 @@ public final class Facturacion {
         /** No se ha generado porque su PDF ya estaba en la carpeta: no es un fallo, se ha respetado. */
         public boolean yaEstabaEnLaCarpeta() {
             return !generada && mensaje.startsWith(YA_EXISTE_PDF);
+        }
+    }
+
+    /**
+     * Qué pasó al eliminar una factura del historial.
+     *
+     * @param pdf   dónde ha quedado su PDF, o null si ya no estaba en su sitio
+     * @param error por qué no se ha eliminado, o null si se eliminó
+     */
+    public record Eliminada(FacturaGuardada factura, Path pdf, String error) {
+        public boolean hecha() {
+            return error == null;
         }
     }
 
@@ -165,6 +180,57 @@ public final class Facturacion {
             return null;
         }));
         return actualizada;
+    }
+
+    /**
+     * Quita facturas del historial y aparta sus PDF en «{@value #ELIMINADAS}», para poder generar
+     * otra vez solo esas. Con el PDF en su sitio no se podría: {@link #destino} lo toma por una
+     * factura ya emitida y no lo pisa. Cada factura es independiente: si una falla, se queda en el
+     * historial y con su PDF, y las demás se eliminan.
+     */
+    public List<Eliminada> eliminar(List<FacturaGuardada> elegidas) {
+        List<Eliminada> resultado = new ArrayList<>();
+        for (FacturaGuardada factura : elegidas) {
+            try {
+                resultado.add(new Eliminada(factura, eliminar(factura), null));
+            } catch (IOException | SQLException | RuntimeException e) {
+                resultado.add(new Eliminada(factura, null, motivo(e)));
+            }
+        }
+        return resultado;
+    }
+
+    /** @return dónde ha quedado su PDF, o null si no estaba */
+    private Path eliminar(FacturaGuardada factura) throws IOException, SQLException {
+        Path pdf = factura.pdf().toAbsolutePath();
+        Path apartado = Files.exists(pdf) ? apartar(pdf) : null;
+        try {
+            facturas.eliminar(factura.id());
+        } catch (SQLException | RuntimeException e) {
+            if (apartado != null) {
+                mover(apartado, pdf);
+            }
+            throw e;
+        }
+        return apartado;
+    }
+
+    /** Mueve un PDF a «Eliminadas» sin pisar los que ya hubiera: si el nombre está cogido, acaba en «_2». */
+    private static Path apartar(Path pdf) throws IOException {
+        String archivo = pdf.getFileName().toString();
+        String nombre = archivo.endsWith(".pdf") ? archivo.substring(0, archivo.length() - 4) : archivo;
+        Path carpeta = pdf.resolveSibling(ELIMINADAS);
+        try {
+            Files.createDirectories(carpeta);
+            Path destino = carpeta.resolve(archivo);
+            for (int i = 2; Files.exists(destino); i++) {
+                destino = carpeta.resolve(nombre + "_" + i + ".pdf");
+            }
+            return Files.move(pdf, destino);
+        } catch (java.nio.file.FileSystemException e) {
+            throw new IOException("No se puede mover " + archivo + " a «" + ELIMINADAS
+                    + "». ¿Está abierto en otro programa?", e);
+        }
     }
 
     /**

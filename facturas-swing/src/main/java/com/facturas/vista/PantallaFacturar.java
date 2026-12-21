@@ -33,8 +33,11 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.event.KeyEvent;
 import java.io.File;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -73,8 +76,8 @@ final class PantallaFacturar implements Pantalla {
                 case LISTA -> "Se generará la factura " + revision.fila().numero() + " para «"
                         + revision.cliente().nombreFiscal() + "»: «" + revision.fila().concepto(revision.cliente())
                         + "». Doble clic o Intro: vista previa.";
-                case YA_GENERADA -> "La factura " + revision.fila().numero() + " ya está en el historial y no se toca, "
-                        + "salvo que marques «Volver a generar…».";
+                case YA_GENERADA -> "La factura " + revision.fila().numero() + " ya está en el historial y no se toca. "
+                        + "Para rehacer solo esta, elimínala antes en «Facturas generadas».";
                 case ERROR -> Correccion.estado(revision) + ". " + Correccion.queHacer(revision);
             };
         }
@@ -127,6 +130,8 @@ final class PantallaFacturar implements Pantalla {
     private final JButton generar = Tema.primario("Generar facturas");
 
     private File archivo;
+    /** Cuándo se había guardado el Excel que se leyó, para saber si se ha corregido después. */
+    private FileTime guardado;
     private List<FilaFactura> filas = List.of();
     private List<Revision> revisiones = List.of();
     /** Las hojas de clientes del mismo Excel, o null si no las trae. */
@@ -238,6 +243,10 @@ final class PantallaFacturar implements Pantalla {
         if (ocupado) {
             return;
         }
+        if (haCambiado(archivo, guardado)) {
+            leerYRevisar(); // se ha corregido el Excel: con lo que se leyó saldrían los importes de antes
+            return;
+        }
         if (filas.isEmpty()) {
             refrescar();
             return;
@@ -296,6 +305,7 @@ final class PantallaFacturar implements Pantalla {
         }
         ocupar(true);
         File elegido = archivo;
+        FileTime momento = guardadoEn(elegido);
         progreso.setIndeterminate(true);
         progreso.setString("Leyendo " + elegido.getName() + "…");
         progreso.setVisible(true);
@@ -310,6 +320,7 @@ final class PantallaFacturar implements Pantalla {
             return new Leido(leidas.hoja(), leidas.filas(), leidas.avisos(), clientes, pendientes(clientes),
                     contexto.facturacion.revisar(leidas.filas(), delArchivo));
         }, leido -> {
+            guardado = momento;
             filas = leido.filas();
             revisiones = leido.revisiones();
             avisosFormato = leido.avisos();
@@ -328,6 +339,21 @@ final class PantallaFacturar implements Pantalla {
 
     private record Leido(String hoja, List<FilaFactura> filas, List<String> avisos,
                          ImportadorClientes.ClientesLeidos clientes, long pendientes, List<Revision> revisiones) {
+    }
+
+    /** Si el archivo se ha guardado otra vez después de leerlo. Si ya no está, vale lo que se leyó. */
+    static boolean haCambiado(File archivo, FileTime alLeerlo) {
+        FileTime ahora = archivo == null ? null : guardadoEn(archivo);
+        return alLeerlo != null && ahora != null && !ahora.equals(alLeerlo);
+    }
+
+    /** @return null si no se puede saber */
+    static FileTime guardadoEn(File archivo) {
+        try {
+            return Files.getLastModifiedTime(archivo.toPath());
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** Importa las hojas «comercios» y «sociedades» del Excel del mes y vuelve a revisar. */
@@ -493,6 +519,12 @@ final class PantallaFacturar implements Pantalla {
     }
 
     private void generar() {
+        if (haCambiado(archivo, guardado)) {
+            Avisos.atencion(raiz, "Se han guardado cambios en " + archivo.getName() + " después de leerlo.\n"
+                    + "Se vuelve a leer: revisa las filas y pulsa otra vez «Generar».");
+            leerYRevisar();
+            return;
+        }
         if (fecha.getText().isBlank()) {
             Avisos.atencion(raiz, "Escribe la fecha que llevarán las facturas, por ejemplo 30/06/2026.");
             fecha.requestFocus();
@@ -507,7 +539,7 @@ final class PantallaFacturar implements Pantalla {
         int cuantas = aGenerar();
         Path destino = contexto.ajustes.carpetaFacturas();
         FormaPago forma = (FormaPago) formaPago.getSelectedItem();
-        String pregunta = "Se van a generar " + cuantas + (cuantas == 1 ? " factura" : " facturas")
+        String pregunta = (cuantas == 1 ? "Se va a generar 1 factura" : "Se van a generar " + cuantas + " facturas")
                 + " con fecha " + dia.get().format(ModeloTabla.FECHA) + " y forma de pago «" + forma + "».\n"
                 + "Se guardarán en " + destino + ".";
         if (!Avisos.confirmarSeguir(raiz, pregunta, "Generar")) {
