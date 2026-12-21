@@ -242,6 +242,92 @@ class FacturacionTest extends BaseDePrueba {
         assertEquals("El cliente de esta factura se borró: no se puede regenerar.", error.getMessage());
     }
 
+    /** Lo que se hace para corregir una: se arregla en el Excel, se elimina y se genera otra vez. */
+    @Test
+    void trasEliminarUnaSeGeneraSoloLaCorregida() throws Exception {
+        FilaFactura portal = fila("270", "Portal La Luz", "100", "21", "121");
+        facturacion.generar(List.of(fila("269", "El salon vintage", "21.03", "4.42", "25.45"), portal),
+                FEBRERO, FormaPago.METALICO, carpeta, false, null);
+        Path pdf = carpeta.resolve("factura_269_El_salón_vintage.pdf");
+        byte[] equivocado = Files.readAllBytes(pdf);
+
+        Facturacion.Eliminada eliminada = facturacion.eliminar(facturas.buscar("", "269", "")).get(0);
+
+        assertTrue(eliminada.hecha());
+        assertEquals(List.of("270"), facturas.buscar("", "", "").stream().map(FacturaGuardada::numero).toList());
+        assertFalse(Files.exists(pdf), "con el PDF en su sitio no se podría volver a generar");
+        assertEquals(carpeta.resolve("Eliminadas").resolve(pdf.getFileName()).toAbsolutePath(), eliminada.pdf());
+        assertArrayEquals(equivocado, Files.readAllBytes(eliminada.pdf()), "el PDF no se pierde");
+
+        List<Facturacion.Resultado> resultados = facturacion.generar(
+                List.of(fila("269", "El salon vintage", "30.00", "6.30", "36.30"), portal),
+                LocalDate.of(2024, 3, 1), FormaPago.METALICO, carpeta, false, null);
+
+        assertTrue(resultados.get(0).generada(), resultados.get(0).mensaje());
+        assertTrue(texto(pdf).contains("36,30 €"));
+        assertEquals("Ya generada: no se ha tocado", resultados.get(1).mensaje());
+        assertEquals(FEBRERO, facturas.buscar("", "270", "").get(0).fecha(), "la que estaba bien conserva su fecha");
+    }
+
+    @Test
+    void eliminarDosVecesLaMismaGuardaLosDosPdf() throws Exception {
+        List<FilaFactura> filas = List.of(fila("269", "El salon vintage", "21.03", "4.42", "25.45"));
+        for (int i = 0; i < 2; i++) {
+            facturacion.generar(filas, FEBRERO, FormaPago.METALICO, carpeta, false, null);
+            assertTrue(facturacion.eliminar(facturas.buscar("", "", "")).get(0).hecha());
+        }
+        try (var apartados = Files.list(carpeta.resolve("Eliminadas"))) {
+            assertEquals(List.of("factura_269_El_salón_vintage.pdf", "factura_269_El_salón_vintage_2.pdf"),
+                    apartados.map(p -> p.getFileName().toString()).sorted().toList());
+        }
+    }
+
+    @Test
+    void siUnaNoSePuedeEliminarSigueComoEstabaYLasDemasSeEliminan() throws Exception {
+        Path otra = Files.createDirectory(carpeta.resolve("otra"));
+        facturacion.generar(List.of(fila("269", "El salon vintage", "21.03", "4.42", "25.45")),
+                FEBRERO, FormaPago.METALICO, otra, false, null);
+        facturacion.generar(List.of(fila("270", "Portal La Luz", "100", "21", "121")),
+                FEBRERO, FormaPago.METALICO, carpeta, false, null);
+        // Un archivo con ese nombre no deja crear la carpeta: hace el papel de un PDF abierto en Windows.
+        Files.writeString(otra.resolve("Eliminadas"), "x");
+
+        List<Facturacion.Eliminada> resultado = facturacion.eliminar(facturas.buscar("", "", ""));
+
+        assertEquals(List.of("270"), resultado.stream().filter(Facturacion.Eliminada::hecha)
+                .map(e -> e.factura().numero()).toList());
+        String error = resultado.stream().filter(e -> !e.hecha()).findFirst().orElseThrow().error();
+        assertTrue(error.startsWith("No se puede mover factura_269_El_salón_vintage.pdf"), error);
+        assertEquals(List.of("269"), facturas.buscar("", "", "").stream().map(FacturaGuardada::numero).toList());
+        assertTrue(Files.exists(otra.resolve("factura_269_El_salón_vintage.pdf")));
+    }
+
+    @Test
+    void siLaBaseDeDatosFallaAlEliminarElPdfVuelveASuSitio() throws Exception {
+        facturacion.generar(List.of(fila("269", "El salon vintage", "21.03", "4.42", "25.45")),
+                FEBRERO, FormaPago.METALICO, carpeta, false, null);
+        List<FacturaGuardada> guardadas = facturas.buscar("", "", "");
+        try (var conexion = directa(); var sentencia = conexion.createStatement()) {
+            sentencia.execute("DROP TABLE facturas");
+        }
+
+        assertFalse(facturacion.eliminar(guardadas).get(0).hecha());
+        assertTrue(Files.exists(guardadas.get(0).pdf()));
+    }
+
+    @Test
+    void seEliminaDelHistorialAunqueSuPdfYaNoEste() throws Exception {
+        facturacion.generar(List.of(fila("269", "El salon vintage", "21.03", "4.42", "25.45")),
+                FEBRERO, FormaPago.METALICO, carpeta, false, null);
+        Files.delete(carpeta.resolve("factura_269_El_salón_vintage.pdf"));
+
+        Facturacion.Eliminada eliminada = facturacion.eliminar(facturas.buscar("", "", "")).get(0);
+
+        assertTrue(eliminada.hecha());
+        assertNull(eliminada.pdf());
+        assertEquals(0, facturas.contar());
+    }
+
     private static String texto(Path pdf) throws Exception {
         PdfReader reader = new PdfReader(pdf.toString());
         try {

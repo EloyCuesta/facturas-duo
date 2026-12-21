@@ -1,3 +1,37 @@
+# Cambios de la versión 3.4.0
+
+Para corregir una factura sin tener que borrarlas todas.
+
+- **«Eliminar varias…» en Facturas generadas:** saca una casilla a la izquierda de cada factura.
+  Se marcan con un clic en la fila o con la barra espaciadora y se eliminan juntas. Antes se
+  pregunta diciendo cuáles son y se hace una copia de seguridad. «Marcar todas» marca solo las
+  que se ven: con una búsqueda puesta, las demás no se tocan.
+- **Después de eliminar una factura se puede volver a generar solo esa.** Hasta ahora su PDF se
+  quedaba en la carpeta y, como un PDF que no está en el historial no se pisa, no salía la
+  corregida: había que borrar el PDF a mano o rehacerlas todas. Ahora el PDF pasa a la carpeta
+  `Eliminadas`, dentro de la de las facturas. No se borra ninguno.
+- **«Quitar del historial» ahora se llama «Eliminar»** y hace lo mismo con una sola factura.
+- Si el PDF de una factura no se puede mover (por ejemplo, está abierto en otro programa), esa
+  factura se queda como estaba y se dice; las demás se eliminan.
+- **Si se corrige el Excel después de leerlo, la app lo vuelve a leer** al entrar en «Facturar el
+  mes» o al pulsar «Generar». Antes seguía con lo leído al principio y la factura corregida
+  salía otra vez con el importe viejo.
+- La numeración, la plantilla del PDF y el esquema de la base no cambian.
+
+## Lo que cambia por dentro
+
+- `servicio/Facturacion.eliminar`: aparta el PDF y borra la fila; si la base falla, el PDF vuelve
+  a su sitio.
+- `vista/ModeloTabla`: `casillas(…)`, una columna para marcar filas que se enseña y se esconde.
+  Con `Tema.alPulsarFila` se marca con el ratón o con el teclado.
+- Tests nuevos: `ModeloTablaTest`, `PantallaHistorialTest`, `PantallaFacturarTest` y cinco casos
+  de eliminar en `FacturacionTest`.
+
+## Lo que no se ha podido comprobar
+
+- Se ha probado con la app abierta en Linux, con ratón y teclado, a 960 × 620 y a 1180 × 760.
+  Falta verlo instalado en Windows y eliminar una factura con su PDF abierto en el lector.
+
 # Cambios de la versión 3.3.0
 
 - **El PDF lleva el nombre del cliente:** `factura_<número>_<cliente>.pdf`, con barras bajas

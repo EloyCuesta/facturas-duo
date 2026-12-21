@@ -26,6 +26,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -33,6 +34,7 @@ import java.util.function.Function;
 /**
  * Una tabla de solo lectura sobre una lista de objetos. Los importes y las
  * fechas se guardan como tales (para ordenar bien) y se pintan a la española.
+ * Puede llevar casillas para marcar varias filas ({@link #casillas}).
  */
 final class ModeloTabla<T> extends AbstractTableModel {
     static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -58,6 +60,12 @@ final class ModeloTabla<T> extends AbstractTableModel {
     private String vacia;
     private Function<T, String> ayuda;
     private JTable tabla;
+    /** Lo que distingue a una fila de otra al marcarla, o null si la tabla no tiene casillas. */
+    private Function<T, Object> clave;
+    private TableColumn casillas;
+    private boolean marcando;
+    private final Map<Object, T> marcadas = new LinkedHashMap<>();
+    private Runnable alMarcar = () -> { };
 
     ModeloTabla<T> columna(String nombre, Class<?> tipo, Function<T, Object> valor, int ancho) {
         return columna(nombre, tipo, valor, ancho, 0);
@@ -84,6 +92,19 @@ final class ModeloTabla<T> extends AbstractTableModel {
     }
 
     /**
+     * Una columna de casillas a la izquierda para marcar varias filas con un clic o con la barra
+     * espaciadora. No se ve hasta {@link #marcando(boolean)}.
+     *
+     * @param clave lo que distingue a una fila de otra (su id): así sigue marcada aunque la tabla
+     *              se recargue o un filtro la esconda
+     */
+    ModeloTabla<T> casillas(String nombre, Function<T, Object> clave) {
+        this.clave = clave;
+        columnas.add(0, new Columna<>(nombre, Boolean.class, this::marcada, 70, 70, false));
+        return this;
+    }
+
+    /**
      * Lo que se lee en medio de la tabla cuando no tiene filas («Aún no hay clientes…»),
      * para que no quede un hueco blanco sin explicación.
      */
@@ -103,8 +124,67 @@ final class ModeloTabla<T> extends AbstractTableModel {
         }
     }
 
+    /** Las que se ven, en el orden en que llegaron. */
+    List<T> filas() {
+        return filas;
+    }
+
     T fila(int indiceModelo) {
         return filas.get(indiceModelo);
+    }
+
+    // ---- casillas ------------------------------------------------------------
+
+    /** Enseña las casillas, todas sin marcar, o las esconde y olvida lo marcado. */
+    void marcando(boolean siNo) {
+        marcando = siNo;
+        marcadas.clear();
+        mostrar(tabla, casillas, siNo);
+        tabla.repaint();
+        alMarcar.run();
+    }
+
+    boolean marcando() {
+        return marcando;
+    }
+
+    /** Se llama cada vez que cambia lo marcado. */
+    void alMarcar(Runnable accion) {
+        alMarcar = accion;
+    }
+
+    boolean marcada(T fila) {
+        return marcadas.containsKey(clave.apply(fila));
+    }
+
+    /** Las marcadas, en el orden en que se marcaron, se vean o no con el filtro de ahora. */
+    List<T> marcadas() {
+        return List.copyOf(marcadas.values());
+    }
+
+    /** Si están marcadas todas las que se ven. */
+    boolean todasMarcadas() {
+        return !filas.isEmpty() && filas.stream().allMatch(this::marcada);
+    }
+
+    /** Marca o desmarca estas filas; las demás se quedan como estaban. */
+    void marcar(List<T> cuales, boolean siNo) {
+        for (T fila : cuales) {
+            if (siNo) {
+                marcadas.put(clave.apply(fila), fila);
+            } else {
+                marcadas.remove(clave.apply(fila));
+            }
+        }
+        if (!filas.isEmpty()) {
+            fireTableRowsUpdated(0, filas.size() - 1);
+        }
+        alMarcar.run();
+    }
+
+    /** Marca o desmarca las que se ven: las que esconde un filtro no se tocan. */
+    void marcarTodas(boolean siNo) {
+        marcar(filas, siNo);
     }
 
     @Override
@@ -213,6 +293,17 @@ final class ModeloTabla<T> extends AbstractTableModel {
         if (columnas.stream().anyMatch(Columna::prescindible)) {
             ocultarSiNoCaben(tabla);
         }
+        if (clave != null) {
+            ordenador.setSortable(0, false);
+            casillas = tabla.getColumnModel().getColumn(0);
+            mostrar(tabla, casillas, false);
+            Tema.alPulsarFila(tabla, vista -> {
+                if (marcando) {
+                    T fila = fila(tabla.convertRowIndexToModel(vista));
+                    marcar(List.of(fila), !marcada(fila));
+                }
+            });
+        }
         return tabla;
     }
 
@@ -231,23 +322,28 @@ final class ModeloTabla<T> extends AbstractTableModel {
             @Override
             public void componentResized(ComponentEvent evento) {
                 boolean ocultar = tabla.getWidth() < ancho;
-                TableColumnModel modeloColumnas = tabla.getColumnModel();
                 for (TableColumn columna : prescindibles) {
-                    boolean visible = posicion(modeloColumnas, columna) >= 0;
-                    if (ocultar && visible) {
-                        modeloColumnas.removeColumn(columna);
-                    } else if (!ocultar && !visible) {
-                        modeloColumnas.addColumn(columna);
-                        int destino = 0;
-                        while (destino < modeloColumnas.getColumnCount() - 1
-                                && modeloColumnas.getColumn(destino).getModelIndex() < columna.getModelIndex()) {
-                            destino++;
-                        }
-                        modeloColumnas.moveColumn(modeloColumnas.getColumnCount() - 1, destino);
-                    }
+                    mostrar(tabla, columna, !ocultar);
                 }
             }
         });
+    }
+
+    /** Esconde una columna o la vuelve a poner en su sitio. */
+    private static void mostrar(JTable tabla, TableColumn columna, boolean siNo) {
+        TableColumnModel modeloColumnas = tabla.getColumnModel();
+        boolean visible = posicion(modeloColumnas, columna) >= 0;
+        if (!siNo && visible) {
+            modeloColumnas.removeColumn(columna);
+        } else if (siNo && !visible) {
+            modeloColumnas.addColumn(columna);
+            int destino = 0;
+            while (destino < modeloColumnas.getColumnCount() - 1
+                    && modeloColumnas.getColumn(destino).getModelIndex() < columna.getModelIndex()) {
+                destino++;
+            }
+            modeloColumnas.moveColumn(modeloColumnas.getColumnCount() - 1, destino);
+        }
     }
 
     private static int posicion(TableColumnModel modeloColumnas, TableColumn columna) {

@@ -18,6 +18,7 @@ import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.border.Border;
 import javax.swing.plaf.basic.BasicButtonUI;
@@ -45,6 +46,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.IntConsumer;
 
 /** Colores, letras y piezas comunes de las pantallas. */
 final class Tema {
@@ -376,6 +378,34 @@ final class Tema {
             public void actionPerformed(ActionEvent evento) {
                 if (tabla.getSelectedRow() >= 0) {
                     accion.run();
+                }
+            }
+        });
+    }
+
+    /**
+     * Un clic o la barra espaciadora sobre una fila, para marcarla. El segundo clic de un
+     * doble clic no cuenta: quien hace doble clic para marcar también la deja marcada.
+     *
+     * @param accion recibe la fila tal como se ve en la tabla
+     */
+    static void alPulsarFila(JTable tabla, IntConsumer accion) {
+        tabla.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent evento) {
+                int fila = tabla.rowAtPoint(evento.getPoint());
+                if (fila >= 0 && SwingUtilities.isLeftMouseButton(evento) && evento.getClickCount() % 2 == 1) {
+                    accion.accept(fila);
+                }
+            }
+        });
+        tabla.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), "tema.pulsarFila");
+        tabla.getActionMap().put("tema.pulsarFila", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent evento) {
+                if (tabla.getSelectedRow() >= 0) {
+                    accion.accept(tabla.getSelectedRow());
                 }
             }
         });
